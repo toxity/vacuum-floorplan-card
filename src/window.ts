@@ -266,15 +266,14 @@ export class VacuumWindow extends LitElement {
     const { kind, title, detail, tone } = message(r, c, name, d);
     const still = r.vacuum === 'paused' || !!c.pending.pause;
     const nothing_ = r.homeward && !r.percent; // the percentage falls to 0 on the way home
-    const old = r.status === 'detaching_the_mop'; // area and time are still those of the last clean
     const led = tone === 'bad' ? '#f44336' : c.pending.start || c.pending.spot ? '#43a047' : tone === 'due' || still ? '#ffc107' : r.running ? '#43a047' : '#8a8a8a';
     const badge = kind === 'problem' ? 'alert' : tone && (kind === 'tank' ? 'water' : r.part!.icon);
     const has = (key: string) => !!c.ids[key];
     const facts = ([
       r.running ? r.percent !== null && !nothing_ && ['Done', `${r.percent}%`]
         : r.cleaned !== undefined && ['Last clean', r.offline || !r.cleaned ? '–' : words(dayText(r.cleaned))],
-      has('cleaning_area') && !old && ['Area', say(r.area, ' m²')],
-      has('cleaning_time') && !old && ['Time spent', say(r.minutes, ' min')],
+      has('cleaning_area') && !r.old && ['Area', say(r.area, ' m²')],
+      has('cleaning_time') && !r.old && ['Time spent', say(r.minutes, ' min')],
       has('battery') && ['Battery', say(r.battery, '%')],
     ] as ([string, string] | false)[]).filter((fact) => !!fact);
     return html`<section class=${cls('now', r.running && 'run', still && 'still', tone, (r.percent === null || nothing_) && 'flat')} aria-label="Now"
@@ -338,7 +337,7 @@ export class VacuumWindow extends LitElement {
     const { what, rooms, going } = plan(r, this.control);
     const part = what === 'zone' || what === 'spot'; // only a part of a room
     // Not on its way home, nor at the dock in the middle of a clean, to wash the mop or to charge.
-    const inRoom = r.running && !part && !r.homeward && !['returning', 'docked'].includes(r.vacuum);
+    const inRoom = r.running && r.inside && !part && !r.homeward && !['returning', 'docked'].includes(r.vacuum);
     const isHere = ({ room }: Shape) => room.segment !== undefined && room.segment === r.segment;
     const some = shapes.some(({ room }) => room.segment !== undefined); // else this robot can't take rooms at all
     const look = (s: Shape) => {

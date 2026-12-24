@@ -158,6 +158,43 @@ describe('the answer', () => {
     await allBack();
     expect(c.pending).toEqual({});
   });
+  test.each(['dock', 'stop'] as const)('%s while the mop comes off: the robot leaves all the same, so it’s told again', async (name) => {
+    const told = { dock: 'vacuum.return_to_base', stop: 'vacuum.stop' }[name];
+    c.start();
+    await allBack();
+    await report(STATES.detaching.s);
+    c[name]();
+    await allBack();
+    await report({ ...STATES.detaching.s, battery: 99 });
+    expect(calls()).toEqual(['vacuum.start', told]);
+    await report(STATES.leaving.s);
+    await allBack();
+    await report(run);
+    expect(calls()).toEqual(['vacuum.start', told, told]); // once more, not on every report
+    expect(Object.keys(c.pending)).toEqual([name]);
+    await report(name === 'dock' ? STATES.home.s : STATES.idle.s);
+    expect(c.pending).toEqual({});
+  });
+  test('Pause while it washes its mop before it leaves: the robot ends the clean, which is an answer too', async () => {
+    c.pickRoom(2);
+    c.start();
+    await allBack();
+    await report({ ...STATES.washing.s, progress: 0, area: 0.2 });
+    c.pause();
+    await allBack();
+    expect(Object.keys(c.pending)).toEqual(['pause']);
+    await report();
+    expect([c.pending, c.started, c.picked]).toEqual([{}, null, [2]]); // so that the next Start isn't the whole home
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(c.failed).toBe('');
+  });
+  test('Dock during a clean goes out once', async () => {
+    await report(run);
+    c.dock();
+    await allBack();
+    await report({ ...run, battery: 70 });
+    expect(calls()).toEqual(['vacuum.return_to_base']);
+  });
   test('Dock during a clean: it turns home', async () => {
     await report(run);
     c.dock();

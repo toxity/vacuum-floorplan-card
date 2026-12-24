@@ -196,7 +196,11 @@ export function readRobot(hass: Hass, config: Pick<Config, 'entity' | 'tank_wash
 
   const ended = date(ids.last_clean_end);
   const washed = date(config.tank_washed);
-  const minutes = hours('cleaning_time');
+  // After a start the state comes at once, the numbers up to 30 s later, together with the cleaning sensor.
+  const old = status === 'detaching_the_mop' || (vacuum === 'cleaning' && text('in_cleaning') === 'off');
+  const minutes = old ? null : hours('cleaning_time');
+  const area = text('cleaning_area');
+  const begun = !old && (area === '' || Number(area) > 0);
 
   const parts: Part[] = Object.entries(PARTS).filter(([key]) => ids[key]).map(([key, { name, task, icon, life, reserve = 0 }]) => {
     const h = hours(key);
@@ -247,8 +251,14 @@ export function readRobot(hass: Hass, config: Pick<Config, 'entity' | 'tank_wash
     percent: number('clean_percent'),
     room: (segment !== null && roomName(segment)) || here,
     segment, roomName,
+    /** Area and time would still be those of the last clean. */
+    old,
+    /** Some floor is done. Until then the robot may still be driving to the first room. */
+    begun,
+    /** It cleans the room it's in, and doesn't only drive through or along its edge. */
+    inside: begun && (!memory.started?.rooms.length || segment === null || memory.started.rooms.includes(segment)),
     minutes: minutes === null ? null : Math.round(minutes * 60),
-    area: number('cleaning_area'),
+    area: old ? null : number('cleaning_area'),
     battery: number('battery'),
     mode,
     /** The robot tells that its mop is off, and there's no dock that could put it on. */
@@ -337,8 +347,8 @@ const HELP: Record<string, string> = {
 };
 
 const list = (...parts: (string | false | null)[]) => parts.filter(Boolean).join(' · ');
-/** How far a clean is: "62%", or "41 m²" from a robot without a percentage. While the mop comes off, the area is still that of the last clean. */
-export const amount = (r: Robot) => (r.status === 'detaching_the_mop' ? '' : r.percent ? `${r.percent}%` : r.area ? `${r.area} m²` : '');
+/** How far a clean is: "62%", or "41 m²" from a robot without a percentage. */
+export const amount = (r: Robot) => (r.percent ? `${r.percent}%` : r.area ? `${r.area} m²` : '');
 /** "today", "yesterday", "Monday", "12 days ago" */
 export const dayText = (c: { days: number; weekday: string }) => (c.days < 1 ? 'today' : c.days === 1 ? 'yesterday' : c.days < 7 ? c.weekday : `${c.days} days ago`);
 /** Always in days, because the reminder counts to seven. */
@@ -398,6 +408,9 @@ export function message(r: Robot, m: Memory, name: string, details?: Details) {
   // Home Assistant can hear from the robot up to 30 s late, so a tap is answered here until then.
   const reply = tap && (tap === 'start' && r.homeward ? REPLIES.dock : tap === 'start' && run ? 'Resuming…' : REPLIES[tap]);
 
+  const room = r.inside ? r.room : '';
+  const roomless = m.covers === 'rooms' && !r.begun ? 'On its way' : 'Cleaning';
+
   let title: string, detail: string, big: number | null = null, failed = false;
   if (details) [title, detail] = sentences();
   else {
@@ -412,10 +425,9 @@ export function message(r: Robot, m: Memory, name: string, details?: Details) {
     [title, detail] = ({
       offline: () => [`${name} is offline`, 'No data from the robot'],
       problem: () => [r.error, run ? list(done, battery) : cleaned],
-      cleaning: () => [r.room || 'Cleaning', list(r.minutes !== null && `${r.minutes} min`, area, battery)],
+      cleaning: () => [room || roomless, list(r.minutes !== null && `${r.minutes} min`, area, battery)],
       paused: () => ['Paused', list(r.room, battery)],
-      // While the mop comes off, the area is still that of the last clean.
-      trip: () => [doing, list(done, r.status !== 'detaching_the_mop' && area, battery)],
+      trip: () => [doing, list(done, area, battery)],
       stopped: () => ['Stopped', list('Not in its dock', battery)],
       tank: () => ['Wash the water tank', `Washed ${r.tank} days ago`],
       busy: () => [doing, cleaned],
@@ -431,7 +443,7 @@ export function message(r: Robot, m: Memory, name: string, details?: Details) {
       if (failed) detail = 'Try again';
       else if (!run) detail = tap === 'start' ? covered() : '';
     }
-    if ((kind === 'cleaning' || kind === 'paused') && !failed) big = r.percent;
+    if ((kind === 'cleaning' || kind === 'paused') && !failed && r.begun) big = r.percent;
   }
 
   /** What a start from here covers: "Whole home, vacuum only". */
@@ -442,7 +454,7 @@ export function message(r: Robot, m: Memory, name: string, details?: Details) {
   }
 
   function sentences(): string[] {
-    const d = details!, room = r.room, far = run || r.homeward ? amount(r) : '', done = far && `${far} cleaned`;
+    const d = details!, far = run || r.homeward ? amount(r) : '', done = far && `${far} cleaned`;
     const later = done ? `${done}, then it goes on` : 'It goes on afterwards';
     const why = FAILED[m.failed !== 'start' || !run ? m.failed : r.homeward ? 'dock' : 'resume'];
     if (kind === 'offline') return [`${name} is offline`, 'Home Assistant can’t reach it. Check its power and the Wi-Fi.'];
@@ -460,10 +472,10 @@ export function message(r: Robot, m: Memory, name: string, details?: Details) {
     return ({
       cleaning: () => what === 'spot' ? ['Cleaning a spot', 'A small area around the robot']
         : what === 'zone' ? ['Cleaning an area', 'Picked in the Roborock app']
-        : [room ? `Cleaning ${room}` : 'Cleaning', words(list(MODES[modeOf(r)] ?? { smart_mode: 'Smart', custom: 'Per room' }[r.mode] ?? '', covers, PASSES[passes ?? 1]))],
-      paused: () => [room ? `Paused in ${room}` : 'Paused', r.place === 'dock' ? 'Resume, or stop the clean' : 'Resume, or send it to the dock'],
+        : [room ? `Cleaning ${room}` : roomless, words(list(MODES[modeOf(r)] ?? { smart_mode: 'Smart', custom: 'Per room' }[r.mode] ?? '', covers, PASSES[passes ?? 1]))],
+      paused: () => [r.room ? `Paused in ${r.room}` : 'Paused', r.place === 'dock' ? 'Resume, or stop the clean' : 'Resume, or send it to the dock'],
       trip: () => r.status === 'detaching_the_mop' ? ['Getting ready', 'It leaves its mop at the dock first'] : [r.status ? words(r.status) : 'At the dock', later],
-      stopped: () => ['Stopped', room ? `In ${room}, away from its dock` : 'Away from its dock'],
+      stopped: () => ['Stopped', r.room ? `In ${r.room}, away from its dock` : 'Away from its dock'],
       tank: () => ['Wash the water tank', `The dirty one, ${washedText(r.tank).toLowerCase()}`],
       busy: () => [words(r.status), 'At the dock'],
       part: () => [r.part!.task, `${percentLeft(r.part!)}% left`],

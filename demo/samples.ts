@@ -125,6 +125,8 @@ export const STATES: Record<string, State> = {
   unknown: { group: 'At rest', name: 'Many values unknown', needs: 'sensors', window: true, s: sample({ job: 'mop_drying', unknown: ['battery', 'last_clean_end', 'cleaning_area', 'cleaning_time', 'volume', 'dnd_switch', 'child_lock', 'sensor_time_left', 'mop_drying_remaining_time', 'total_cleaning_time'] }) },
 
   detaching: { group: 'Cleaning', name: 'Mop coming off, right after Start', needs: 'dock', s: sample({ status: 'detaching_the_mop' }) },
+  leaving: { group: 'Cleaning', name: 'Just left, numbers still of the last clean', needs: 'sensors', s: sample({ vacuum: 'cleaning', status: 'cleaning' }) },
+  way: { group: 'Cleaning', name: 'On its way to the picked rooms', needs: 'rooms', past: (c) => { c.pickRoom(2); c.start(); }, s: sample({ ...run, status: 'segment_cleaning', progress: 0, minutes: 0, area: 0.2, room: 'Hallway' }) },
   cleaning: { group: 'Cleaning', name: 'Cleaning', s: sample(run) },
   paused: { group: 'Cleaning', name: 'Paused', s: sample({ ...run, vacuum: 'paused', status: 'paused' }) },
   rooms: { group: 'Cleaning', name: '2 rooms', needs: 'rooms', past: rooms(), s: sample({ ...run, status: 'segment_cleaning', progress: 45, room: 'Living' }) },

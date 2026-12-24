@@ -242,6 +242,34 @@ describe('commands', () => {
   });
 });
 
+describe('which room it cleans', () => {
+  const lit = () => all('.room.flood').map((r) => r.getAttribute('aria-label'));
+  const title = () => $('.now-title').textContent;
+  test('one that was picked here, not the ones it drives through', async () => {
+    await open();
+    await click(room('Living Room'));
+    await click($('.main'));
+    await report({ ...STATES.leaving.s, status: 'segment_cleaning', room: 'Hallway' });
+    expect([title(), lit()]).toEqual(['On its way', []]);
+    expect(words()).not.toMatch(/71 m²|68 min/); // of the last clean
+    await report(STATES.way.s);
+    expect([title(), lit()]).toEqual(['On its way', []]);
+    await report(STATES.rooms.s);
+    expect([title(), lit()]).toEqual(['Cleaning Living Room', ['Living Room']]);
+    await report({ ...STATES.rooms.s, room: 'Hallway' }); // along the edge of a room the robot counts as next door
+    expect([title(), lit()]).toEqual(['Cleaning', []]);
+    expect(card.shadowRoot!.querySelector('.title')!.textContent).toBe('45% Cleaning');
+  });
+  test('rooms started elsewhere: the one it’s in, once the floor there is begun', async () => {
+    await open();
+    await report(STATES.way.s);
+    expect([title(), lit()]).toEqual(['On its way', []]);
+    expect(card.shadowRoot!.querySelector('.title')!.textContent).toBe('On its way');
+    await report(STATES.elsewhere.s);
+    expect([title(), lit()]).toEqual(['Cleaning Living Room', ['Living Room']]);
+  });
+});
+
 describe('what a robot doesn’t offer isn’t there', () => {
   test('without a dock that works, rooms and a route', async () => {
     await show('scout');

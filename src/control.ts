@@ -93,12 +93,12 @@ export class Control implements Memory {
     const changed = (id?: string) => id !== undefined && hass.states[id] !== old.states[id];
     const always = all || changed(this.entity) || changed(this.tank_washed);
     if (!always && !this._all.some(changed)) return;
-    this._news();
+    this._news(old?.states[this.entity]?.state);
     for (const [viewer, keys] of this._viewers) if (always || !keys || keys.some((key) => changed(this.ids[key]))) viewer.requestUpdate();
   }
 
   /** Remembers what the robot won't say later, and looks for answers. */
-  private _news() {
+  private _news(before?: string) {
     const state = this.hass.states[this.entity]?.state;
     this.place = placeOf(state, this.place);
     if (!state || state === 'unavailable') return;
@@ -116,6 +116,8 @@ export class Control implements Memory {
 
     for (const name of Object.keys(this.pending)) this._answer(name);
     if (this.failed && this._report() !== this._failedAt) this._forgive();
+    // A robot whose mop comes off for a start doesn't hear Dock or Stop. It does once it drives.
+    if (state === 'cleaning' && before !== 'cleaning') for (const name of ['dock', 'stop'] as const) if (this.pending[name]) this[name]();
 
     // What the clean was started with is forgotten when it's over, also one that ended while nobody looked. The end can
     // also change right after a start, so there's a minute of slack.
@@ -211,9 +213,10 @@ export class Control implements Memory {
   private _finish(name: string) {
     this._drop(name);
     if (name === 'start') this._forget();
+    const over = name === 'stop' || ((name === 'pause' || name === 'dock') && !this.robot().running);
     // The rooms of a clean that was stopped are picked again, as long as the window is open.
-    if (name === 'stop' && this.started && this._windows) this._pick(this.started);
-    if (name === 'stop' || (name === 'dock' && !this.robot().running)) this._setStarted(null);
+    if (over && name !== 'dock' && this.started && this._windows) this._pick(this.started);
+    if (over) this._setStarted(null);
     // The counter may still read the old hours for a while.
     if (PARTS[name]) {
       const { life, reserve = 0 } = PARTS[name];
@@ -281,8 +284,9 @@ export class Control implements Memory {
     this._setStarted({ rooms, passes, at: Date.now() });
   }
 
+  /** While the robot washes its mop before it leaves, a pause ends the clean. */
   pause() {
-    this._move('pause', () => this.robot().vacuum === 'paused');
+    this._move('pause', () => { const { vacuum, running } = this.robot(); return vacuum === 'paused' || !running; });
   }
 
   /** Ends the clean, the robot stays where it is. Also takes back a start that still waits. */

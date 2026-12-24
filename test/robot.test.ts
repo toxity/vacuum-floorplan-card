@@ -70,6 +70,19 @@ describe('texts', () => {
   });
 });
 
+describe('the start of a clean', () => {
+  test('until the cleaning sensor is on, area and time are those of the last clean', () => {
+    expect(says(STATES.leaving.s).text).toBe('Cleaning | battery 100%');
+    expect(says(STATES.leaving.s, '', 'scout').text).toBe('Cleaning | battery 100%');
+    expect(says({ ...run, progress: 0, cleaning: false, vacuum: 'returning', status: 'returning_home' }).text).toBe('Going home | 54 m² · battery 71%'); // off again at the end
+  });
+  test('no room before the first bit of floor is done: the robot only drives through', () => {
+    const way = { ...run, progress: 0, minutes: 0, area: 0.2, room: 'Hallway' };
+    expect(says(way).text).toBe('Cleaning | 0 min · 0 m² · battery 71%');
+    expect(says({ ...way, progress: 3, area: 0.8 }).text).toBe('3% Hallway | 0 min · 1 m² · battery 71%');
+  });
+});
+
 describe('where the robot is', () => {
   test('idle and an error come in the dock and in a room, so the last known place counts', () => {
     const last = (...states: string[]) => states.reduce<Place>((place, vacuum) => placeOf(vacuum, place), null);
