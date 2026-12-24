@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { findEntities, message, readRobot, type Tap } from '../src/robot';
+import { findEntities, message, NOTHING, placeOf, readRobot, type Memory, type Place } from '../src/robot';
 import { config, home, sample, STATES, type RobotName, type Sample } from '../demo/samples';
 
 beforeEach(() => void vi.useFakeTimers({ now: new Date(2026, 5, 10, 15) })); // a Wednesday
 afterEach(() => void vi.useRealTimers());
 
-const says = (over: Partial<Sample>, tap: Tap = '', robot: RobotName = 'rover') => {
-  const hass = home(robot, sample(over)), c = config(robot);
-  const m = message(readRobot(hass, c, findEntities(hass, c.entity)), tap, c.name ?? 'Robot');
+type Tap = '' | 'start' | 'pause' | 'dock' | 'failed';
+const memory = (tap: Tap, place: Place = null): Memory => ({ ...NOTHING, place, pending: tap && tap !== 'failed' ? { [tap]: {} } : {}, failed: tap === 'failed' ? 'start' : '' });
+const says = (over: Partial<Sample>, tap: Tap = '', robot: RobotName = 'rover', place: Place = null) => {
+  const hass = home(robot, sample(over)), c = config(robot), known = memory(tap, place);
+  const m = message(readRobot(hass, c, findEntities(hass, c.entity), known), known, c.name ?? 'Robot');
   return { ...m, text: `${m.big === null ? '' : `${m.big}% `}${m.title}${m.detail && ` | ${m.detail}`}` };
 };
 const run = STATES.cleaning.s;
@@ -58,7 +60,42 @@ describe('texts', () => {
   ])('%s', (text, over) => expect(says(over).text).toBe(text));
 
   test('a clean is noticed at the dock, before the first percent', () => {
-    expect(says({ ...run, vacuum: 'docked', status: 'detaching_the_mop', progress: 0 }).text).toBe('Detaching the mop | 54 m² · battery 71%');
+    expect(says({ ...run, vacuum: 'docked', status: 'washing_the_mop', progress: 0 }).text).toBe('Washing the mop | 54 m² · battery 71%');
+  });
+  test('the mop coming off is a clean that has begun, before the cleaning sensor knows', () => {
+    const m = says(STATES.detaching.s);
+    expect(m.text).toBe('Detaching the mop | battery 100%'); // no area: it's still that of the last clean
+    expect([m.word, m.mainOff, m.dockOff, m.share]).toEqual(['Pause', false, false, 0]);
+    expect(says({ ...STATES.detaching.s, tankDays: 9 }).title).toBe('Detaching the mop');
+  });
+});
+
+describe('where the robot is', () => {
+  test('idle and an error come in the dock and in a room, so the last known place counts', () => {
+    const last = (...states: string[]) => states.reduce<Place>((place, vacuum) => placeOf(vacuum, place), null);
+    expect(last('docked')).toBe('dock');
+    expect(last('docked', 'idle')).toBe('dock');
+    expect(last('cleaning', 'idle')).toBe('away');
+    expect(last('docked', 'cleaning', 'paused', 'idle', 'error')).toBe('away');
+    expect(last('docked', 'paused')).toBe('dock'); // in the middle of a clean, while it washes the mop
+    expect(last('paused')).toBe('away');
+    expect(last('cleaning', 'unavailable', 'idle')).toBe('away');
+    expect(last('returning', 'docked', 'idle')).toBe('dock');
+    expect(last('idle')).toBeNull();
+    expect(last('unavailable', 'error')).toBeNull();
+  });
+  test.each<[string, Place, RobotName, Partial<Sample>?]>([
+    ['Stopped | Not in its dock · battery 100%', 'away', 'rover'],
+    ['Stopped | Not in its dock · battery 100%', 'away', 'rover', { tankDays: 9, sideBrush: 5 }],
+    ['Stopped | Not in its dock', 'away', 'basic'],
+    ['Cleaned today', 'dock', 'rover'],
+    ['Wash the water tank | Washed 9 days ago', 'dock', 'rover', { tankDays: 9 }],
+    ['Idle | Cleaned today', null, 'rover'],
+    ['Idle', null, 'basic'],
+  ])('idle: %s (%s, %s)', (text, place, robot, over) => {
+    const s = { ...over, vacuum: 'idle', status: 'idle' };
+    expect(says(s, '', robot, place).text).toBe(text);
+    if (robot !== 'basic') expect(says(s, '', robot, place)).toMatchObject({ word: 'Start', mainOff: false, dockOff: false });
   });
 });
 
@@ -72,7 +109,7 @@ describe('care', () => {
   });
   test('without the helper nothing is said about the tank', () => {
     const hass = home('rover', sample({ tankDays: 30 })), c = { ...config('rover'), tank_washed: undefined };
-    expect(message(readRobot(hass, c, findEntities(hass, c.entity)), '', 'Rover').kind).toBe('idle');
+    expect(message(readRobot(hass, c, findEntities(hass, c.entity)), NOTHING, 'Rover').kind).toBe('idle');
   });
   test('a part under 10%, the lowest one first', () => {
     expect(says({ filter: 10 }).kind).toBe('idle');
@@ -125,7 +162,7 @@ describe('only what the robot supports', () => {
   ])('%s', (_, features, over, main, word, off) => {
     const hass = home('rover', sample(over));
     hass.states['vacuum.rover']!.attributes.supported_features = features;
-    const m = message(readRobot(hass, config('rover'), findEntities(hass, 'vacuum.rover')), '', 'Rover');
+    const m = message(readRobot(hass, config('rover'), findEntities(hass, 'vacuum.rover')), NOTHING, 'Rover');
     expect(m.main).toBe(main);
     if (main) expect([m.word, m.mainOff]).toEqual([word, off]);
   });
@@ -134,7 +171,7 @@ describe('only what the robot supports', () => {
     for (const over of [{}, run, STATES.washing.s, STATES.home.s, STATES.part.s]) {
       const hass = home('rover', sample(over)), ids = findEntities(hass, 'vacuum.rover');
       for (const key of Object.keys(ids)) {
-        const m = message(readRobot(hass, config('rover'), { ...ids, [key]: undefined }), '', 'Rover');
+        const m = message(readRobot(hass, config('rover'), { ...ids, [key]: undefined }), NOTHING, 'Rover');
         expect(m.title, key).not.toBe('');
         expect(`${m.title}${m.detail}`, key).not.toMatch(/null|undefined|NaN|· ·|^ ·|· $/);
       }
@@ -166,6 +203,8 @@ describe('buttons', () => {
     expect(buttons(STATES.washing.s)).toEqual(['Pause', false]);
     expect(buttons(STATES.paused.s)).toEqual(['Resume', false]);
     expect(buttons(STATES.error.s)).toEqual(['Resume', false]);
+    expect(buttons(STATES.errorhome.s)).toEqual(['Start', false]); // a tap would clean the whole home
+    expect(buttons({ vacuum: 'error', status: 'error', progress: 40 })).toEqual(['Resume', false]);
     expect(buttons({ ...run, dockError: 'waste_water_tank_full' })).toEqual(['Pause', false]); // still cleaning
   });
 });

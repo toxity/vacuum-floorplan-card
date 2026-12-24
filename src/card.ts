@@ -1,12 +1,11 @@
 // The small widget: the robot, seen from above, on a strip of floor with its dock on the left.
 // While it cleans, the floor behind it is clean and dust lies ahead. At rest, more dust means more days since the last clean.
 import { css, html, LitElement, nothing, svg, unsafeCSS } from 'lit';
-import { ICONS, type Icon } from './icons';
-import { findEntities, message, readRobot, type Config, type Hass, type Ids, type Tap } from './robot';
-
-const COMMANDS = { start: 'start', pause: 'pause', dock: 'return_to_base' };
-
-const icon = (name: Icon, size: number) => html`<svg viewBox="0 0 24 24" width=${size} height=${size} aria-hidden="true"><path d=${ICONS[name]} /></svg>`;
+import { controlOf, type Control } from './control';
+import { icon, ROBOT } from './draw';
+import type { Icon } from './icons';
+import { message, MOVES, readRobot, type Config, type Hass } from './robot';
+import type { VacuumWindow } from './window';
 
 // The floor and the dust are pictures that repeat, so the strip can have any width.
 const picture = (width: number, inner: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="44">${inner}</svg>`)}")`;
@@ -19,24 +18,12 @@ const SPECKS = Array.from({ length: 56 }, (_, i) => {
 const dust = (count: number) => picture(240, `<g fill="#b5a896">${SPECKS.slice(0, count).join('')}</g>`);
 // It hugs the robot, so an empty dock reads as the robot's place.
 const DOCK = svg`<path d="M0 0H16V5.3A19 19 0 0 0 16 38.7V44H0Z" />`;
-// Its front is on the right: the grey line is the bumper.
-const ROBOT = svg`<circle class="body" cx="17" cy="17" r="16" /><path class="bumper" d="M24.5 5.2A14 14 0 0 1 24.5 28.8" />
-  <circle class="led" cx="15" cy="17" r="7" /><circle class="eye" cx="15" cy="17" r="4.6" />`;
 const AT_DOCK: Record<string, Icon | undefined> = { washing_the_mop: 'waves', emptying_the_bin: 'bin', charging: 'battery' };
 
 export class VacuumFloorplanCard extends LitElement {
-  /** How long to wait for the robot after a tap. Home Assistant asks it every 30 s. */
-  static answerMs = 60_000;
-
   private _config!: Config;
   private _hass?: Hass;
-  private _ids: Ids = {};
-  private _watched: string[] = [];
-  private _day = 0;
-  private _tap: Tap = '';
-  /** What the robot reported at the moment of the tap. */
-  private _before = '';
-  private _timer = 0;
+  private _control!: Control;
 
   static getStubConfig(hass: Hass) {
     const robots = Object.keys(hass.entities).filter((id) => id.startsWith('vacuum.'));
@@ -45,8 +32,13 @@ export class VacuumFloorplanCard extends LitElement {
 
   setConfig(config: Config) {
     if (!config.entity?.startsWith('vacuum.')) throw new Error('Set "entity" to a vacuum');
+    if (config.map && !config.map.rooms?.every(({ points, area, name }) => (area || name) && points?.length > 2)) throw new Error('"map" needs "rooms", each with an "area" or a "name" and at least three "points"');
     this._config = config;
-    if (this._hass) this._find();
+    this._control?.hide(this);
+    this._control = controlOf(config.entity);
+    this._control.tank_washed = config.tank_washed;
+    if (this.isConnected) this._control.show(this, true);
+    if (this._hass) this._control.update(this._hass);
     this.requestUpdate();
   }
 
@@ -54,98 +46,75 @@ export class VacuumFloorplanCard extends LitElement {
     return 2;
   }
 
-  /** Home Assistant sets this on every change in the whole home, so it has to stay cheap. */
+  /** Home Assistant sets this on every change in the whole home. The record of the robot looks whether it matters here. */
   set hass(hass: Hass) {
-    const old = this._hass, day = new Date().getDate();
+    if (!this._hass) this.requestUpdate();
     this._hass = hass;
-    if (hass.entities !== old?.entities || hass.devices !== old.devices) this._find();
-    else if (day === this._day && this._watched.every((id) => hass.states[id] === old.states[id])) return;
-    this._day = day; // "Cleaned today" has to change at midnight, when the robot sleeps
-    if (this._tap && this._report() !== this._before) this._setTap('');
-    this.requestUpdate();
+    this._control.update(hass);
   }
 
-  private _find() {
-    const { entity, tank_washed } = this._config;
-    this._ids = findEntities(this._hass!, entity);
-    this._watched = [entity, tank_washed, ...Object.values(this._ids)].filter((id): id is string => !!id);
+  connectedCallback() {
+    super.connectedCallback();
+    this._control.show(this, true);
+    this.requestUpdate(); // it may have missed something meanwhile
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._setTap('');
+    this._control.hide(this);
+    this.renderRoot.querySelector('vacuum-floorplan-window')?.remove();
   }
 
   // ---------- taps ----------
 
   private _click(e: Event) {
-    const button = (e.target as Element).closest('button');
-    if (button?.ariaDisabled) return; // swallowed, or a second tap on Start would open the details
-    const act = button?.dataset.act ?? 'more';
-    if (act === 'more') this._open();
-    else this._command(act as keyof typeof COMMANDS);
+    const { ariaDisabled, dataset } = e.currentTarget as HTMLElement;
+    if (ariaDisabled) return;
+    if (dataset.act === 'more') this._open();
+    else this._control[dataset.act as 'start' | 'pause' | 'dock']();
   }
 
-  /** What ⋯ and a tap on the card open. For now Home Assistant's own dialog; the big window will go here. */
+  /** What ⋯ opens. Until then nothing of the window exists. */
   private _open() {
-    this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: this._config.entity } }));
-  }
-
-  private _command(tap: keyof typeof COMMANDS) {
-    this._before = this._report();
-    this._setTap(tap);
-    this._timer = window.setTimeout(() => this._noAnswer(), VacuumFloorplanCard.answerMs);
-    this._hass!.callService('vacuum', COMMANDS[tap], { entity_id: this._config.entity })
-      .catch(() => this._tap === tap && this._noAnswer());
-  }
-
-  private _noAnswer() {
-    const { vacuum, running } = readRobot(this._hass!, this._config, this._ids);
-    // Dock after a Start that never happened: the robot is home, as asked.
-    this._setTap(this._tap === 'dock' && vacuum === 'docked' && !running ? '' : 'failed');
-  }
-
-  private _setTap(tap: Tap) {
-    clearTimeout(this._timer);
-    this._tap = tap;
-    this.requestUpdate();
-  }
-
-  /** When this changes, the robot has answered. */
-  private _report() {
-    const { status, in_cleaning, vacuum_error, dock_error } = this._ids;
-    return [this._config.entity, status, in_cleaning, vacuum_error, dock_error].map((id) => id && this._hass!.states[id]?.state).join();
+    if (!this._hass || this.renderRoot.querySelector('vacuum-floorplan-window')) return;
+    const window = document.createElement('vacuum-floorplan-window') as VacuumWindow;
+    window.config = this._config;
+    window.control = this._control;
+    this.renderRoot.append(window);
   }
 
   // ---------- drawing ----------
 
   protected render() {
     if (!this._hass) return nothing;
-    const { _config: config, _tap: tap } = this;
-    const r = readRobot(this._hass, config, this._ids);
-    const m = message(r, tap, config.name ?? this._hass.states[config.entity]?.attributes.friendly_name ?? config.entity);
+    const { _config: config, _control: control } = this;
+    const { pending } = control;
+    const r = readRobot(this._hass, config, control.ids, control);
+    const name = config.name ?? this._hass.states[config.entity]?.attributes.friendly_name ?? config.entity;
+    const m = message(r, control, name);
     const off = m.kind === 'offline';
 
     // The robot stands in its dock, at the edge of the clean floor, or halfway on its way back.
     // Without a percentage it stands in the middle of a floor in one even colour.
-    const away = r.running && r.vacuum !== 'docked';
+    // Without a clean it stands far from its dock, or isn't drawn when nothing tells where it is.
+    const home = off || r.place === 'dock';
+    const lost = !home && !r.running && !r.place;
     const back = r.vacuum === 'returning';
-    const at = !away ? 0 : m.share === null ? 0.5 : back ? m.share / 2 : m.share;
+    const at = home ? 0 : !r.running ? 0.75 : m.share === null ? 0.5 : back ? m.share / 2 : m.share;
     const specks = r.running ? (m.share === null ? 0 : 56) : off || m.only ? 0 : r.cleaned === undefined ? 0 : Math.min(56, (r.cleaned?.days ?? 10) * 6);
     const led = m.tone === 'bad' ? '#f44336'
-      : tap === 'start' ? '#43a047' // a tap shows its result at once
-      : m.tone === 'due' || m.kind === 'paused' || tap === 'pause' ? '#ffc107'
+      : pending.start || pending.spot ? '#43a047' // a tap shows its result at once
+      : m.tone === 'due' || m.kind === 'paused' || pending.pause ? '#ffc107'
       : m.going ? '#43a047' : '#8a8a8a';
     const badge = m.kind === 'problem' ? 'alert' : m.tone && (m.kind === 'tank' ? 'water' : r.part!.icon);
-    const job = !away && (r.running || m.kind === 'busy') && AT_DOCK[r.status];
-    const note = m.only && !job && (!tap || tap === 'failed');
+    const job = home && (r.running || m.kind === 'busy') && AT_DOCK[r.status];
+    const note = m.only && !job && !MOVES.some((move) => pending[move]);
     const two = m.kind === 'problem' && m.title.length > 20; // a long error takes both lines
-    const sent = tap === 'start' || tap === 'pause';
+    const sent = !!(pending.start || pending.spot || pending.pause);
 
     return html`<ha-card
       class="${m.kind} ${m.tone}"
       style="--share:${m.share ?? 0};--at:${at};--led:${led}"
-      @click=${this._click}
     >
       <div class="main">
         <div class="head">
@@ -158,23 +127,23 @@ export class VacuumFloorplanCard extends LitElement {
         <div class="floor">
           ${specks ? html`<div class="dust" style="background-image:${dust(specks)}"></div>` : nothing}
           ${r.running ? html`<div class="trail ${m.share === null ? 'all' : ''}"></div>` : nothing}
-          <svg class="station" width="16" height="44" aria-hidden="true">${DOCK}</svg>
-          <svg class="robot ${back ? 'back' : ''}" viewBox="0 0 34 34" width="34" height="34" aria-hidden="true">${ROBOT}</svg>
+          ${lost ? nothing : html`<svg class="station" width="16" height="44" aria-hidden="true">${DOCK}</svg>
+          <svg class="robot ${back ? 'back' : ''}" viewBox="0 0 34 34" width="34" height="34" aria-hidden="true">${ROBOT}</svg>`}
           ${job ? html`<div class="job ${r.status}">${icon(job, 18)}</div>` : nothing}
           ${note ? html`<div class="note">Next clean:<b>${m.only}</b></div>` : nothing}
         </div>
       </div>
       <div class="buttons">
         ${m.main ? this._button(m.main, html`${icon(m.main === 'pause' ? 'pause' : 'play', 26)}<span>${m.word}</span>`, m.word, off || m.mainOff || sent, sent) : nothing}
-        ${r.can.dock ? this._button('dock', icon('home', 20), 'Send to dock', off || m.dockOff || tap === 'dock', tap === 'dock') : nothing}
+        ${r.can.dock ? this._button('dock', icon('home', 20), 'Send to dock', off || m.dockOff || !!pending.dock, !!pending.dock) : nothing}
         ${this._button('more', icon('dots', 20), 'All options')}
       </div>
     </ha-card>`;
   }
 
-  // aria-disabled, not disabled: the button has to swallow the tap.
+  // aria-disabled, not disabled: a button that greys out after a tap keeps the keyboard focus.
   private _button(act: string, inner: unknown, label: string, off = false, sent = false) {
-    return html`<button type="button" class="${act} ${sent ? 'sent' : ''}" data-act=${act} aria-label=${label} aria-disabled=${off || nothing}>${inner}</button>`;
+    return html`<button type="button" class="${act} ${sent ? 'sent' : ''}" data-act=${act} aria-label=${label} aria-disabled=${off || nothing} @click=${this._click}>${inner}</button>`;
   }
 
   static styles = css`
@@ -182,7 +151,7 @@ export class VacuumFloorplanCard extends LitElement {
       --button: rgba(70, 70, 70, .2); --hover: rgba(115, 115, 115, .24); --press: rgba(150, 150, 150, .3);
       --grey: color-mix(in srgb, var(--primary-text-color) 82%, transparent);
       position: relative; display: flex; gap: 10px; box-sizing: border-box; height: 116px; overflow: hidden; transition: none;
-      font-family: var(--ha-font-family-body, Roboto, sans-serif); cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+      font-family: var(--ha-font-family-body, Roboto, sans-serif); user-select: none; -webkit-tap-highlight-color: transparent;
     }
     svg { display: block; fill: currentColor; flex: none; }
     .main { position: relative; flex: 1; min-width: 0; margin: 8px 0 11px 11px; }
@@ -225,7 +194,7 @@ export class VacuumFloorplanCard extends LitElement {
     .start, .pause { grid-row: 1 / 3; width: 58px; flex-direction: column; gap: 6px; }
     /* Without a dock button ⋯ takes its place too. */
     .start + .more, .pause + .more, .more:first-child { grid-row: 1 / 3; }
-    button[aria-disabled] { opacity: .35; }
+    button[aria-disabled] { opacity: .35; cursor: default; }
     @media (hover: hover) { button:not([aria-disabled]):hover { background: var(--hover); } }
     button:not([aria-disabled]):active { background: var(--press); }
     button.sent { background: #e1e1e1; color: #1c1c1c; opacity: 1; }
@@ -236,5 +205,13 @@ export class VacuumFloorplanCard extends LitElement {
     .offline .title { color: #9e9e9e; }
     .offline .body { fill: none; stroke: #9e9e9e; stroke-width: 1.4; stroke-dasharray: 4 3; }
     .offline .bumper, .offline .led, .offline .eye { display: none; }
+
+    /* On a phone ⋯ takes the place of a Dock that can't be used. By the screen, not the card: on a wall tablet the card can be as narrow. */
+    @media (max-width: 599px) {
+      .dock[aria-disabled]:not(.sent) { display: none; }
+      .dock[aria-disabled]:not(.sent) + .more { grid-row: 1 / 3; }
+    }
+    /* So that "Wash the water tank" fits on the narrowest phones. */
+    @media (max-width: 374px) { .badge + .text { zoom: .88; } }
   `;
 }
