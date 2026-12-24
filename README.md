@@ -1,19 +1,42 @@
 # Vacuum Floorplan Card
 
-A small [Home Assistant](https://www.home-assistant.io/) dashboard card for robot vacuums. It shows the robot on a strip of floor: its dock on the left, the clean floor behind it, dust still ahead.
+A small [Home Assistant](https://www.home-assistant.io/) dashboard card for robot vacuums, with a big window behind it: a floor plan to pick rooms on, every cleaning setting, the dock and the care of the robot's parts.
 
-- **At rest** it says when the floor was last cleaned. The more dust on the strip, the longer ago that was.
-- **While cleaning** it shows the percentage, room, minutes, area and battery. The robot stands at its percentage on the strip.
-- **When something needs you** it says what to do: a problem in red, an overdue part or tank wash in amber.
-- **Buttons:** Start / Pause / Resume, Dock, and ⋯.
+![The window: two rooms picked on the floor plan, cleaning settings, dock and care](https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/window.png)
 
-⋯ opens **the big window**, with everything else:
+## The card
+
+It shows the robot on a strip of floor: its dock on the left, the clean floor behind it, dust still ahead.
+
+| At rest | Cleaning |
+|:-:|:-:|
+| ![Cleaned yesterday](https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/widget-rest.png) | ![62 %, in the kitchen](https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/widget-cleaning.png) |
+| When the floor was last cleaned. The more dust on the strip, the longer ago that was. | Percentage, room, minutes, area and battery. The robot stands at its percentage on the strip. |
+| **Something is due** | **A problem** |
+| ![Wash the water tank](https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/widget-due.png) | ![Refill clean water](https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/widget-problem.png) |
+| An overdue part or tank wash, in amber. | What to do about it, in red. |
+
+The buttons are Start / Pause / Resume, Dock, and ⋯, which opens the window.
+
+## The window
 
 - **Where:** a floor plan drawn from the card's settings. Tap rooms to clean only those, once, twice or three times.
 - **How:** vacuum and mop, vacuum only or mop only, and suction, water and route. Every mode comes back with the settings it was left with.
 - **The dock:** wash the mop, dry it, empty the bin.
 - **Care:** what is left of each part, about when it's due, and a tap to start its counter again.
 - **Robot settings:** voice volume, do not disturb, child lock, how strongly the bin is emptied, and the totals.
+
+While the robot cleans, the map shows the room it's in and the other picked ones:
+
+![The window while two rooms are being cleaned](https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/window-cleaning.png)
+
+On a phone the window takes nearly the whole screen, with the main buttons always at the bottom:
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/phone.png" width="300" alt="On a phone, with the bedroom picked">
+  &nbsp;&nbsp;
+  <img src="https://raw.githubusercontent.com/toxity/vacuum-floorplan-card/main/demo/screenshots/phone-cleaning.png" width="300" alt="On a phone, while cleaning the whole home">
+</p>
 
 ## Which robots
 
@@ -24,7 +47,12 @@ Made for two robots, both through Home Assistant's Roborock integration:
 
 Other robots may work too, also from other integrations, but none are tested. The card never asks which model it is. It shows what Home Assistant offers for the robot and leaves out the rest: a robot that can't be paused has no Pause, one without a battery sensor has no battery line. In the extreme, a vacuum with nothing but its state still gets a finished card.
 
-Reading both robots works in a real home. The commands (Start, picked rooms, passes, settings) have not been tried on a real robot yet.
+Both were tried in a real home:
+
+- **Qrevo 2 Pro:** Start, Pause, Resume, Stop and Dock, one picked room, two passes, suction and water changed during a clean, and the dock's jobs.
+- **S6 MaxV:** Start, Pause, Resume and Dock.
+
+Not tried on a robot yet: three passes, several rooms at once, mop only, and starting while the dock has a problem.
 
 ## Installing
 
