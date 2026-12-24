@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 608 564" width="608" height="564" font-family="Roboto, Helvetica, Arial, sans-serif" role="img" aria-label="Four rooms and the dock on squared paper, with x going right and y going down">
+<rect width="608" height="564" rx="12" fill="#1c1c1c"/>
+<path d="M40 40V524" stroke="#333"/><text x="40" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">0</text>
+<path d="M84 40V524" stroke="#333"/><text x="84" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">1</text>
+<path d="M128 40V524" stroke="#333"/><text x="128" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">2</text>
+<path d="M172 40V524" stroke="#333"/><text x="172" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">3</text>
+<path d="M216 40V524" stroke="#333"/><text x="216" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">4</text>
+<path d="M260 40V524" stroke="#333"/><text x="260" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">5</text>
+<path d="M304 40V524" stroke="#333"/><text x="304" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">6</text>
+<path d="M348 40V524" stroke="#333"/><text x="348" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">7</text>
+<path d="M392 40V524" stroke="#333"/><text x="392" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">8</text>
+<path d="M436 40V524" stroke="#333"/><text x="436" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">9</text>
+<path d="M480 40V524" stroke="#333"/><text x="480" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">10</text>
+<path d="M524 40V524" stroke="#333"/><text x="524" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">11</text>
+<path d="M568 40V524" stroke="#333"/><text x="568" y="28" fill="#9e9e9e" font-size="13" text-anchor="middle">12</text>
+<path d="M40 40H568" stroke="#333"/><text x="28" y="44.5" fill="#9e9e9e" font-size="13" text-anchor="end">0</text>
+<path d="M40 84H568" stroke="#333"/><text x="28" y="88.5" fill="#9e9e9e" font-size="13" text-anchor="end">1</text>
+<path d="M40 128H568" stroke="#333"/><text x="28" y="132.5" fill="#9e9e9e" font-size="13" text-anchor="end">2</text>
+<path d="M40 172H568" stroke="#333"/><text x="28" y="176.5" fill="#9e9e9e" font-size="13" text-anchor="end">3</text>
+<path d="M40 216H568" stroke="#333"/><text x="28" y="220.5" fill="#9e9e9e" font-size="13" text-anchor="end">4</text>
+<path d="M40 260H568" stroke="#333"/><text x="28" y="264.5" fill="#9e9e9e" font-size="13" text-anchor="end">5</text>
+<path d="M40 304H568" stroke="#333"/><text x="28" y="308.5" fill="#9e9e9e" font-size="13" text-anchor="end">6</text>
+<path d="M40 348H568" stroke="#333"/><text x="28" y="352.5" fill="#9e9e9e" font-size="13" text-anchor="end">7</text>
+<path d="M40 392H568" stroke="#333"/><text x="28" y="396.5" fill="#9e9e9e" font-size="13" text-anchor="end">8</text>
+<path d="M40 436H568" stroke="#333"/><text x="28" y="440.5" fill="#9e9e9e" font-size="13" text-anchor="end">9</text>
+<path d="M40 480H568" stroke="#333"/><text x="28" y="484.5" fill="#9e9e9e" font-size="13" text-anchor="end">10</text>
+<path d="M40 524H568" stroke="#333"/><text x="28" y="528.5" fill="#9e9e9e" font-size="13" text-anchor="end">11</text>
+<polygon points="40,40 260,40 260,216 40,216" fill="#b08948" fill-opacity=".35" stroke="#b08948" stroke-width="2"/>
+<text x="150.0" y="133" fill="#e1e1e1" font-size="16" font-weight="500" text-anchor="middle">Kitchen</text>
+<polygon points="260,40 480,40 568,128 568,260 260,260" fill="#4f7f73" fill-opacity=".35" stroke="#4f7f73" stroke-width="2"/>
+<text x="392" y="185.8" fill="#e1e1e1" font-size="16" font-weight="500" text-anchor="middle">Living Room</text>
+<polygon points="40,348 348,348 348,524 40,524" fill="#7a6bb0" fill-opacity=".35" stroke="#7a6bb0" stroke-width="2"/>
+<text x="194.0" y="441" fill="#e1e1e1" font-size="16" font-weight="500" text-anchor="middle">Bedroom</text>
+<polygon points="40,216 260,216 260,260 568,260 568,348 40,348" fill="#9e9e9e" fill-opacity=".35" stroke="#9e9e9e" stroke-width="2"/>
+<text x="304" y="309" fill="#e1e1e1" font-size="16" font-weight="500" text-anchor="middle">Hallway</text>
+<circle cx="260" cy="40" r="4" fill="#fff"/><text x="268" y="58" fill="#fff" font-size="13" text-anchor="start">[5, 0]</text>
+<circle cx="480" cy="40" r="4" fill="#fff"/><text x="474" y="58" fill="#fff" font-size="13" text-anchor="end">[10, 0]</text>
+<circle cx="568" cy="128" r="4" fill="#fff"/><text x="558" y="138" fill="#fff" font-size="13" text-anchor="end">[12, 2]</text>
+<circle cx="568" cy="260" r="4" fill="#fff"/><text x="560" y="251" fill="#fff" font-size="13" text-anchor="end">[12, 5]</text>
+<circle cx="260" cy="260" r="4" fill="#fff"/><text x="268" y="251" fill="#fff" font-size="13" text-anchor="start">[5, 5]</text>
+<circle cx="568" cy="304" r="9" fill="#e1e1e1" stroke="#1c1c1c" stroke-width="2"/><text x="552" y="308.5" fill="#e1e1e1" font-size="13" text-anchor="end">dock [12, 6]</text>
+</svg>

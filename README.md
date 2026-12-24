@@ -38,17 +38,6 @@ entity: vacuum.my_robot
 name: Rover
 tank_washed: input_button.tank_washed
 floor: home
-map:
-  dock: [8, 60]
-  rooms:
-    - area: living_room
-      segment: 2
-      color: '#4f7f73'
-      points: [[0, 0], [170, 0], [170, 90], [120, 90], [120, 160], [0, 160]]
-    - name: Hallway
-      segment: 4
-      icon: mdi:door
-      points: [[120, 90], [360, 90], [360, 135], [165, 135], [165, 160], [120, 160]]
 ```
 
 | Setting | Required | What it is |
@@ -57,28 +46,9 @@ map:
 | `name` | no | Its name in "Rover is offline". By default the name it has in Home Assistant |
 | `tank_washed` | no | An `input_button` that is pressed whenever the dirty water tank gets washed. The card then asks for a wash after 7 days, if the robot has cleaned since. Without it nothing is said about the tank. Make it yourself for now, as a helper of the type Button; a set-up in the window is planned |
 | `floor` | no | What the robot cleans, for "Whole home" and "Vacuum the whole home". By default `home`. For example `basement` |
-| `map` | no | The floor plan in the window, see below. Without it the window has no map |
+| `map` | no | The floor plan in the window: [how to draw it](https://github.com/toxity/vacuum-floorplan-card/blob/main/docs/map.md). Without it the window has no map |
 
 The card finds the robot's other entities by itself, also when they were renamed. An entity that is disabled in Home Assistant counts as missing.
-
-### The map
-
-A map is written by hand for now. An editor in the window is planned; until then "Edit map" only says so.
-
-| In `map` | Required | What it is |
-|---|---|---|
-| `rooms` | yes | One entry per room |
-| `dock` | no | Where the dock stands, `[x, y]` |
-| `size` | no | The size of the drawing the corners were measured on, as a note for later. The window fits the rooms by itself |
-
-| In a room | Required | What it is |
-|---|---|---|
-| `points` | yes | Its corners as `[x, y]`, in order around the room, at least three. Any unit, y goes down. Neighbours share their wall: the window draws the gap |
-| `area` or `name` | yes | A Home Assistant area gives the room its name and icon. `name` is for a room without one |
-| `segment` | no | The robot's own number of the room. Without it the room is drawn but can't be picked |
-| `icon`, `color` | no | By default the area's icon and grey. The colour as `#rrggbb` |
-
-To find the numbers, run the action `roborock.get_maps` for the robot in Developer tools → Actions.
 
 ## Good to know
 
