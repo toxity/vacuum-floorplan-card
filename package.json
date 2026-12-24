@@ -1,0 +1,24 @@
+{
+  "name": "vacuum-floorplan-card",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A Home Assistant dashboard card for robot vacuums",
+  "license": "MIT",
+  "type": "module",
+  "repository": "github:toxity/vacuum-floorplan-card",
+  "scripts": {
+    "start": "esbuild demo/demo.ts --bundle --loader:.woff2=file --loader:.woff=file --outdir=demo --servedir=demo --serve=127.0.0.1:8770 --watch=forever",
+    "test": "tsc && vitest run",
+    "build": "tsc && esbuild src/index.ts --bundle --minify --format=esm --target=es2021 --outfile=dist/vacuum-floorplan-card.js"
+  },
+  "dependencies": {
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "@fontsource/roboto": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
