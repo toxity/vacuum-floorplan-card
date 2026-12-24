@@ -88,7 +88,7 @@ lowbattery: { group: 'Cleaning', name: 'Cleaning, battery low', needs: 'sensors'
 - `src/robot.ts` reads the robot and picks the message, the same for card and window.
 - `src/control.ts` keeps what was tapped, started and set, one record per robot, and sends the commands one after the other.
 - `src/card.ts` draws the small widget, `src/window.ts` and `src/window-css.ts` the window.
-- `src/map.ts` works out where rooms, names and icons go.
+- `src/map.ts` works out where rooms, their names and the robot go.
 
 **A release** needs the built file attached: HACS installs `vacuum-floorplan-card.js` from the latest release.
 

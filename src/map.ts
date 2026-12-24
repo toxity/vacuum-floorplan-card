@@ -1,39 +1,39 @@
-// Works out how the map is drawn: where every room, name, icon and the robot go. No drawing and no page here.
-// All in pixels, so gaps, names and icons keep their size whatever the map's size. Done when the window opens or changes size.
+// Works out how the map is drawn: where every room, its name and the robot go. No drawing and no page here.
+// All in pixels, so gaps and names keep their size whatever the map's size. Done when the window opens or changes size.
 import type { MapConfig, Point } from './robot';
 
 export interface Room { name: string; icon: string; color: string; segment?: number; points: Point[] }
 interface Box { x: number; y: number; right: number; bottom: number }
 export interface Spot { x: number; y: number; size: number }
-/** The plainest look is only the icon, `snug` has a smaller tab. */
-type Look = '' | 'snug' | 'bare';
 export interface Shape {
   room: Room;
   path: string;
   /** A small room can be hit a little outside its walls. */
   reach: Box | null;
   name: Box;
-  look: Look;
-  /** The tab stands in the lower left corner, because the dock has the right one. */
-  left: boolean;
-  tab: Box | null;
+  /** Smaller letters, for a name that doesn't fit in the usual ones. */
+  letters?: number;
+  /** In a room too small even for those: the room's icon, in place of its name. */
+  icon: Spot | null;
   /** Where the robot stands in this room, and what has to go meanwhile. */
   spot: Spot;
-  crowded: boolean;
   hushed: boolean;
   overDock: boolean;
 }
 export interface Plan { x: number; y: number; width: number; height: number; shapes: Shape[]; dock: Spot | null }
 
-/** Sizes of the texts and tabs. `measure` gives the width of a word in the window's font. */
-export interface Type { padding: number; line: number; tab: Point; measure(text: string): number }
+/** The names' letters and the space around them. `measure` gives the width of a word in them. */
+export interface Type { size: number; padding: number; line: number; measure(text: string): number }
 
 const GAP = 8; // between two rooms
 const FULL = 36; // the robot
+const ICON = 24;
+const LEAST = 11; // the smallest letters
+const EDGE = 4; // between a name and a wall, at least
 const w = (b: Box) => b.right - b.x;
 const h = (b: Box) => b.bottom - b.y;
 const best = <T>(items: T[], score: (item: T) => number) => items.reduce((a, b) => (score(b) > score(a) ? b : a));
-const touch = (a: Box, b: Box, by = 0) => a.x < b.right + by && a.right > b.x - by && a.y < b.bottom + by && a.bottom > b.y - by;
+const touch = (a: Box, b: Box) => a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;
 const around = ({ x, y }: { x: number; y: number }, size: number): Box => ({ x: x - size / 2, y: y - size / 2, right: x + size / 2, bottom: y + size / 2 });
 
 /** Whether a point is inside these corners. */
@@ -72,8 +72,8 @@ function rounded(points: Point[], radius: number) {
 }
 
 /**
- * Every upright rectangle inside a room, between the lines its corners lie on. A room can have any shape, so its name,
- * its tab and the robot each stand in the rectangle that suits them.
+ * Every upright rectangle inside a room, between the lines its corners lie on. A room can have any shape, so its name
+ * and the robot each stand in the rectangle that suits them.
  */
 function rectangles(points: Point[]): Box[] {
   // A slanted wall gets three lines more, else nothing would fit beside it. Not in a nearly round room: it has enough.
@@ -98,15 +98,16 @@ function rectangles(points: Point[]): Box[] {
 }
 
 /** Where the name's text ends up in its box: broken between words as the browser does it. */
-export function textIn(name: string, box: Box, { padding, line, measure }: Type): Box {
-  const space = w(box) - 2 * padding;
+export function textIn(name: string, box: Box, type: Type, letters = type.size): Box {
+  const measure = (text: string) => type.measure(text) * letters / type.size;
+  const side = letters < type.size ? EDGE : type.padding, space = w(box) - 2 * side;
   let lines = 1, row = '';
   for (const word of name.split(' ')) {
     const longer = row ? `${row} ${word}` : word;
     if (row && measure(longer) > space) { lines++; row = word; } else row = longer;
   }
   const width = Math.max(...name.split(' ').map(measure), Math.min(measure(name), space));
-  return { x: box.x + padding, y: box.y + padding, right: box.x + padding + width, bottom: box.y + padding + lines * line };
+  return { x: box.x + side, y: box.y + type.padding, right: box.x + side + width, bottom: box.y + type.padding + lines * type.line };
 }
 
 /** As large as it fits, in the middle. Only the rooms count, not the empty edges of the drawing they were made on. */
@@ -117,15 +118,13 @@ export function layOut(rooms: Room[], dockAt: MapConfig['dock'], width: number, 
   const wide = (Math.max(...xs) - left) * scale - GAP + 1, tall = (Math.max(...ys) - top) * scale - GAP + 1;
   const toPixels = ([x, y]: Point): Point => [(x - left) * scale - GAP / 2 + 0.5, (y - top) * scale - GAP / 2 + 0.5];
 
-  const roomy = (r: Box) => (w(r) >= 40 && h(r) >= 34 ? 1e4 : 0); // has space for a tab
   const shapes = rooms.map((room) => {
     const points = shrink(room.points.map(toPixels), GAP / 2);
     const inside = rectangles(points);
-    return { room, points, inside, corner: best(inside, (r) => roomy(r) + r.right + r.bottom), left: false, largest: best(inside, (r) => w(r) * h(r)) };
+    return { room, points, inside, largest: best(inside, (r) => w(r) * h(r)) };
   }).sort((a, b) => w(b.largest) * h(b.largest) - w(a.largest) * h(a.largest)); // small rooms last: they lie on top
 
-  // The dock stands at a wall, or on its line, so its marker goes into the nearest room. The room's tab takes the other
-  // corner if the dock stands in its own.
+  // The dock stands at a wall, or on its line, so its marker goes into the nearest room.
   const sizeIn = (r: Box) => Math.min(FULL, Math.max(22, Math.min(w(r), h(r)) - 8));
   let dock: Spot | null = null, dockShape: (typeof shapes)[number] | undefined;
   if (dockAt) {
@@ -136,52 +135,42 @@ export function layOut(rooms: Room[], dockAt: MapConfig['dock'], width: number, 
     const within = (v: number, from: number, to: number) => (to - from < edge * 2 ? (from + to) / 2 : Math.min(Math.max(v, from + edge), to - edge));
     dock = { x: within(x, r.x, r.right), y: within(y, r.y, r.bottom), size };
     dockShape = shape;
-    if (touch({ ...shape.corner, x: shape.corner.right - 44, y: shape.corner.bottom - 38 }, around(dock, size + 6))) {
-      shape.left = true;
-      shape.corner = best(shape.inside, (r) => roomy(r) - r.x + r.bottom);
-    }
   }
 
   return {
     x: Math.round((width - wide) / 2), y: Math.round((height - tall) / 2), width: wide, height: tall, dock,
-    shapes: shapes.map(({ room, points, inside, corner, left, largest: r }) => {
+    shapes: shapes.map(({ room, points, inside, largest: r }) => {
       const hole = dock && dockShape?.room === room ? around(dock, dock.size + 6) : null;
-      const pickable = room.segment !== undefined;
 
       // A name goes where there's space for one, then to the upper left. The dock leaves it the space on its four sides.
       const free = inside.flatMap((b) => (!hole || !touch(b, hole) ? [b]
         : [{ ...b, right: hole.x }, { ...b, x: hole.right }, { ...b, bottom: hole.y }, { ...b, y: hole.bottom }].filter((part) => w(part) > 0 && h(part) > 0)));
       const name = best(free.length ? free : inside, (b) => Math.min(w(b), 100) * Math.min(h(b), 60) * 1000 - b.y - b.x * 1.5 + w(b) / 1000);
 
-      // From the richest look to the plainest: the first in which the name and the tab fit, clear of each other and of the dock.
-      // A room that can't be picked has no tab.
-      const text = textIn(room.name, name, type);
-      const tabOf = ([tw, th]: Point): Box | null => (pickable ? { x: left ? corner.x : corner.right - tw, y: corner.bottom - th, right: left ? corner.x + tw : corner.right, bottom: corner.bottom } : null);
-      const fits = (tab: Box | null) => text.x >= name.x + 4 && text.right <= name.right - 4 && text.y >= name.y + 4 && text.bottom <= name.bottom - 4
-        && !(tab && (tab.x < corner.x - 1 || tab.right > corner.right + 1 || touch(text, tab, 1) || (hole && touch(tab, hole)))) && !(hole && touch(text, hole));
-      const looks: [Look, Point][] = [['', type.tab], ['snug', [36, 30]]];
-      const found = looks.find(([, size]) => fits(tabOf(size)));
-      const look: Look = found ? found[0] : 'bare';
+      // In the usual letters, or in smaller ones as wide as the room, or not at all.
+      const widest = Math.max(...room.name.split(' ').map(type.measure));
+      const smaller = Math.floor(2 * type.size * (w(name) - 2 * EDGE) / widest) / 2;
+      const letters = [type.size, smaller].find((size) => {
+        const text = textIn(room.name, name, type, size);
+        return size >= LEAST && size <= type.size && text.right <= name.right - EDGE && text.bottom <= name.bottom - EDGE && !(hole && touch(text, hole));
+      });
 
-      // The robot stands in the middle of its room, or moves aside for the name, the tab and the dock.
+      // The robot stands in the middle of its room, or moves aside for the name and the dock.
       const middle = { x: (r.x + r.right) / 2, y: (r.y + r.bottom) / 2 };
       let spot: Spot = { ...middle, size: sizeIn(r) };
-      let tab: Box | null;
-      if (look === 'bare') {
-        const at = [middle, { x: r.x + 16, y: middle.y }, { x: middle.x, y: r.y + 16 }].find((p) => !hole || !touch(hole, around(p, 24)));
-        tab = at ? around(at, 24) : null;
+      let icon: Spot | null = null;
+      let taken: Box;
+      if (!letters) {
+        const at = [middle, { x: r.x + 16, y: middle.y }, { x: middle.x, y: r.y + 16 }].find((p) => !hole || !touch(hole, around(p, ICON))) ?? middle;
+        icon = { ...at, size: ICON };
+        taken = around(at, ICON);
       } else {
-        tab = tabOf(found![1]);
+        const text = taken = textIn(room.name, name, type, letters);
         const clear = [FULL, FULL - 6].flatMap((size) => {
           const need = size / 2 + 4;
-          const spots = [middle, { x: middle.x, y: text.bottom + need }];
-          if (tab) {
-            const beside = left ? tab.right + need : tab.x - need;
-            spots.splice(1, 0, { x: beside, y: middle.y }, { x: middle.x, y: tab.y - need });
-            spots.push({ x: beside, y: r.bottom - need });
-          }
-          return spots.filter((p) => p.x >= r.x + need && p.x <= r.right - need && p.y >= r.y + need && p.y <= r.bottom - need
-            && ![text, tab, hole].some((other) => other && touch(other, around(p, size + 6)))).map((p) => ({ ...p, size }));
+          return [middle, { x: middle.x, y: text.bottom + need }, { x: r.right - need, y: middle.y }]
+            .filter((p) => p.x >= r.x + need && p.x <= r.right - need && p.y >= r.y + need && p.y <= r.bottom - need
+              && ![text, hole].some((other) => other && touch(other, around(p, size + 6)))).map((p) => ({ ...p, size }));
         })[0];
         if (clear) spot = clear;
         else if (touch(text, around(spot, FULL + 6))) { // too small for both: a smaller robot under or over the name
@@ -193,9 +182,9 @@ export function layOut(rooms: Room[], dockAt: MapConfig['dock'], width: number, 
       // Under a finger's size a room gets a larger area to hit.
       const tw = Math.max(44, w(r)), th = Math.max(44, h(r));
       return {
-        room, path: rounded(points, 13), name, look, left, tab, spot,
-        reach: pickable && (tw > w(r) || th > h(r)) ? { x: middle.x - tw / 2, y: middle.y - th / 2, right: middle.x + tw / 2, bottom: middle.y + th / 2 } : null,
-        crowded: !!tab && touch(tab, robot), hushed: look !== 'bare' && touch(text, robot), overDock: !!hole && touch(hole, robot),
+        room, path: rounded(points, 13), name, letters: letters === type.size ? undefined : letters, icon, spot,
+        reach: room.segment !== undefined && (tw > w(r) || th > h(r)) ? { x: middle.x - tw / 2, y: middle.y - th / 2, right: middle.x + tw / 2, bottom: middle.y + th / 2 } : null,
+        hushed: touch(taken, robot), overDock: !!hole && touch(hole, robot),
       };
     }),
   };

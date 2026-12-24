@@ -2,7 +2,7 @@ import { css } from 'lit';
 
 /**
  * Sections: 1 frame and shared pieces · 2 now · 3 where: row and map · 4 how · 5 go · 6 dock · 7 care · 8 menu and robot settings ·
- * 9 map editor · 10 phone.
+ * 9 phone.
  * Colour on a button marks the one step the state asks for: start and resume green, a dock problem red. Amber is a Yes, and a
  * command that got no answer. White is a button that was just tapped, until the robot answers.
  * Type: 26 title · 18 numbers and the start button · 15 buttons and names · 13 sentences · 12 captions.
@@ -126,6 +126,7 @@ export const styles = css`
   /* ---------- 3. Where: the whole home and the passes in a row of their own, under it the map's zone ----------
      The zone has the same size and place whatever the map; it only draws the map from the settings, as large as it fits.
      Flooded = picked, or being cleaned now. Outlined = picked, during the clean. Grey = left out. Dashed = not known.
+     Only a faint line = a room without a number among others that have one: it can't be picked.
      Every place and size in the map comes from map.ts. */
 
   .where { grid-area: where; margin: 24px 0 24px var(--side); min-height: 458px; display: flex; flex-direction: column; gap: 12px; }
@@ -144,34 +145,29 @@ export const styles = css`
   .no-map { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px; color: var(--dim); text-align: center; }
   .no-map svg { margin-bottom: 8px; }
   .no-map b { color: var(--text); font-size: 18px; font-weight: 500; line-height: 24px; }
-  .no-map button { height: 48px; margin-top: 16px; padding: 0 20px; border-radius: 14px; background: var(--raised); color: var(--text); font-weight: 500; }
 
-  .drawing, .map, .name, .tab, .marker { position: absolute; }
+  .drawing, .map, .label, .marker { position: absolute; }
   .map { left: 0; top: 0; }
 
   .room { cursor: pointer; outline: none; }
-  .floor { fill: color-mix(in srgb, var(--color) var(--tint), #1c1c1c); stroke: rgba(225, 225, 225, .16); stroke-width: 1; }
+  .floor { fill: color-mix(in srgb, var(--color) 20%, #1c1c1c); stroke: rgba(225, 225, 225, .16); stroke-width: 1; }
   .reach { fill: transparent; }
   .room.flood .floor { fill: var(--color); stroke: var(--color); }
   .room.picked .floor { stroke: var(--color); stroke-width: 2; }
   .room.out .floor { fill: #202020; }
   .room.unknown .floor { fill: none; stroke: rgba(225, 225, 225, .3); stroke-dasharray: 4 4; }
+  .room.off .floor { fill: none; stroke: rgba(225, 225, 225, .13); }
   .room.fixed { cursor: default; }
   .room:focus-visible .floor { stroke: #8ab4f8; stroke-width: 3; }
 
-  /* Names and icons lie over the drawing. A name stands in the room's best rectangle, the tab in a lower corner. */
-  .label { display: contents; color: var(--text); }
+  /* Names lie over the drawing, each in its room's best rectangle. A room too small for its name shows its icon. */
+  .label { pointer-events: none; color: var(--text); }
   .label.out { color: #8a8a8a; }
   .label.unknown { color: var(--soft); }
+  .label.off { color: #6c6c6c; }
   .label.flood { color: var(--ink); }
-  .name { padding: 10px; pointer-events: none; font-size: 15px; line-height: 18px; font-weight: 500; }
-  .tab { --mdc-icon-size: 24px; border-radius: 15px 0 13px; display: grid; place-items: center; pointer-events: none; background: var(--color); color: var(--ink); }
-  .tab.left { border-radius: 0 15px 0 13px; }
-  .label.flood .tab { background: rgba(0, 0, 0, .16); }
-  .label:is(.out, .unknown) .tab { background: #333; color: #8a8a8a; }
-  .snug .tab { --mdc-icon-size: 20px; }
-  .label.bare .tab { background: none; }
-  .label.bare:not(.flood, .out, .unknown) .tab { color: var(--text); }
+  .name { padding: 10px; font-size: 15px; line-height: 18px; font-weight: 500; }
+  ha-icon.label { --mdc-icon-size: 24px; transform: translate(-50%, -50%); }
 
   .marker { border-radius: 50%; display: grid; place-items: center; pointer-events: none; transform: translate(-50%, -50%); }
   .marker.parking { border-radius: 8px; background: #3a3a3a; color: var(--soft); }
@@ -275,13 +271,7 @@ export const styles = css`
   .menu .choice button { display: block; min-height: 0; text-align: center; padding: 0; border-radius: 14px; font-size: 13px; }
   .menu hr { height: 1px; margin: 6px 12px; border: 0; background: var(--line); }
 
-  /* ---------- 9. The map editor's page. It covers the window; only the close button stays. ---------- */
-
-  .editor { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; background: var(--card); font-size: 15px; }
-  .editor .back { display: flex; align-items: center; gap: 8px; height: 48px; margin: 22px var(--side); padding: 0 18px 0 14px; align-self: flex-start; border-radius: 14px; background: var(--raised); font-weight: 500; }
-  .editor .no-map { padding-bottom: 92px; line-height: 20px; }
-
-  /* ---------- 10. Phone, and every screen too narrow for two columns: one column, the go bar stays at the bottom ---------- */
+  /* ---------- 9. Phone, and every screen too narrow for two columns: one column, the go bar stays at the bottom ---------- */
 
   @media (max-width: 1119px) {
     :host { --side: 12px; }
@@ -290,7 +280,6 @@ export const styles = css`
     .phone-bar { display: flex; align-items: center; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 15px; font-weight: 500; }
     .body { height: calc(100% - 48px); max-height: none; }
     .close { right: 6px; top: 2px; }
-    .editor .back { height: 44px; margin: 2px 6px; }
 
     .win { min-height: 100%; display: flex; flex-direction: column; }
     .now { flex-wrap: wrap; gap: 14px 12px; padding: 14px var(--side); }
@@ -308,7 +297,7 @@ export const styles = css`
     .board { flex: none; height: 320px; margin: 12px 12px 0; }
     .hint { padding: 12px; }
     .name { padding: 8px; font-size: 13px; line-height: 16px; }
-    .tab { --mdc-icon-size: 20px; }
+    ha-icon.label { --mdc-icon-size: 20px; }
     .whole { height: 44px; padding: 0 12px; }
     .whole svg { display: none; }
     .tools { min-height: 44px; }

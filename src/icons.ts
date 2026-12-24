@@ -41,7 +41,6 @@ export const ICONS = {
   // plus
   plus: 'M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z',
   // arrow-left
-  back: 'M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z',
   // chevron-down
   down: 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
   // chevron-right

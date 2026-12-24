@@ -81,7 +81,6 @@ export class VacuumWindow extends LitElement {
   private _size = '';
   /** False in the first frame. */
   private _full = false;
-  private _editor = false;
   private _menu: { name: string; button: HTMLElement; draw: () => unknown } | null = null;
   /** The open question: "stop" or a tile in Care. One at a time. */
   private _asking: { what: string; at: number } | null = null;
@@ -144,11 +143,10 @@ export class VacuumWindow extends LitElement {
     if (history.state?.vacuumWindow) history.back();
   };
 
-  /** Escape, or Back in a browser that treats it the same: first the menu, then the editor's page, then the window. */
+  /** Escape, or Back in a browser that treats it the same: first the menu, then the window. */
   private _cancel = (event: Event) => {
     event.preventDefault();
     if (this._menu) this._closeMenu();
-    else if (this._editor) this._closeEditor();
     else this._close();
   };
 
@@ -177,7 +175,7 @@ export class VacuumWindow extends LitElement {
     if (pen) pen.font = `500 ${small ? 13 : 15}px ${getComputedStyle(board).fontFamily}`;
     const measure = (text: string) => pen?.measureText(text).width ?? text.length * 8;
     this._plan = layOut(this._rooms, this.config.map!.dock, board.clientWidth, board.clientHeight,
-      small ? { padding: 8, line: 16, tab: [40, 34], measure } : { padding: 10, line: 18, tab: [48, 40], measure });
+      small ? { size: 13, padding: 8, line: 16, measure } : { size: 15, padding: 10, line: 18, measure });
   }
 
   protected updated() {
@@ -245,7 +243,7 @@ export class VacuumWindow extends LitElement {
     return html`<dialog class=${cls(!rooms && !config.tank_washed && 'narrow')} aria-label=${name} tabindex="-1" @cancel=${this._cancel} @close=${this._close}
       @click=${this._anywhere}>
       <div class="phone-bar">${name}</div>
-      <div class="body" ?inert=${this._editor}>
+      <div class="body">
         <div class=${cls('win', !rooms && 'no-zone', !d.jobs.length && 'no-dock', r.offline && 'offline')}>
           ${this._drawNow(r, d, name)}
           ${rooms ? this._drawWhere(r, map) : nothing}
@@ -257,10 +255,6 @@ export class VacuumWindow extends LitElement {
             <div class="menu" role="dialog" aria-label=${this._menu.name} tabindex="-1">${this._menu.draw()}</div>` : nothing}
         </div>
       </div>
-      ${this._editor ? html`<section class="editor" aria-label="Map editor">
-        <button class="back" @click=${this._closeEditor}>${icon('back')}Back</button>
-        <div class="no-map">${icon('plan', 40)}<b>The map editor is still in the works</b>Until it’s ready, the map is written in the card’s settings.</div>
-      </section>` : nothing}
       <button class="close" aria-label="Close" @click=${this._close}>${icon('close')}</button>
     </dialog>`;
   }
@@ -327,8 +321,7 @@ export class VacuumWindow extends LitElement {
       </div>
       <div class="zone">
         ${map ? html`<div class="board">${this._plan ? this._drawMap(r, this._plan) : nothing}</div><p class="hint">${hint}</p>` : html`<div class="no-map">
-          ${icon('plan', 40)}<b>No map yet</b>Once rooms are drawn, they can be picked here.
-          <button @click=${this._openEditor}>Open the map editor</button>
+          ${icon('plan', 40)}<b>No map yet</b>Draw the rooms in the card’s settings to pick them here.
         </div>${hint ? html`<p class="hint">${hint}</p>` : nothing}`}
       </div>
     </section>`;
@@ -347,13 +340,14 @@ export class VacuumWindow extends LitElement {
     // Not on its way home, nor at the dock in the middle of a clean, to wash the mop or to charge.
     const inRoom = r.running && !part && !r.homeward && !['returning', 'docked'].includes(r.vacuum);
     const isHere = ({ room }: Shape) => room.segment !== undefined && room.segment === r.segment;
+    const some = shapes.some(({ room }) => room.segment !== undefined); // else this robot can't take rooms at all
     const look = (s: Shape) => {
+      if (some && s.room.segment === undefined) return 'off';
       const picked = rooms.includes(s.room.segment!);
       return r.offline ? 'out' : (inRoom && isHere(s)) || (picked && !going) ? 'flood' : picked ? 'picked' : what === 'rooms' ? 'unknown' : rooms.length || part ? 'out' : '';
     };
     const atDock = r.place === 'dock', at = atDock ? undefined : shapes.find(isHere);
     const spot = r.offline ? null : atDock ? dock : at?.spot; // the room is known, not the spot in it
-    const colors = ({ room }: Shape) => `--color:${room.color};--ink:${inkOn(room.color)}`;
 
     return html`<div class="drawing" style="left:${x}px;top:${y}px;width:${width}px;height:${height}px">
       <svg class="map" width=${width} height=${height}>${shapes.map((s) => {
@@ -364,7 +358,7 @@ export class VacuumWindow extends LitElement {
           event.preventDefault();
           this.control.pickRoom(segment!);
         };
-        return svg`<g class="room ${look(s)} ${fixed ? 'fixed' : ''}" style="--color:${s.room.color};--tint:${segment === undefined ? 12 : 20}%" role="button" aria-label=${name}
+        return svg`<g class="room ${look(s)} ${fixed ? 'fixed' : ''}" style="--color:${s.room.color}" role="button" aria-label=${name}
           aria-pressed=${rooms.includes(segment!)} aria-disabled=${fixed} tabindex=${fixed ? -1 : 0} @click=${pick} @keydown=${pick}>
           <path class="floor" d=${s.path} />
           ${s.reach ? svg`<rect class="reach" x=${s.reach.x} y=${s.reach.y} width=${s.reach.right - s.reach.x} height=${s.reach.bottom - s.reach.y} />` : nothing}
@@ -372,12 +366,10 @@ export class VacuumWindow extends LitElement {
       })}</svg>
       ${dock && !(at?.overDock && spot) ? html`<div class="marker parking" style="left:${dock.x}px;top:${dock.y}px;width:${dock.size - 4}px;height:${dock.size - 4}px">${icon('home')}</div>` : nothing}
       ${shapes.map((s) => {
-        const here = s === at; // the robot stands there now, so what's in its way goes
-        const { name: n, tab: t } = s;
-        return html`<div class="label ${s.look} ${look(s)}" style=${colors(s)}>
-          ${s.look === 'bare' || (here && s.hushed) ? nothing : html`<div class="name" style="left:${n.x}px;top:${n.y}px;width:${n.right - n.x}px;height:${n.bottom - n.y}px">${s.room.name}</div>`}
-          ${!t || (here && s.crowded) ? nothing : html`<div class="tab ${s.left ? 'left' : ''}" style="left:${t.x}px;top:${t.y}px;width:${t.right - t.x}px;height:${t.bottom - t.y}px"><ha-icon icon=${s.room.icon}></ha-icon></div>`}
-        </div>`;
+        if (s === at && s.hushed) return nothing; // the robot stands there now
+        const { room, name: n, letters, icon: i } = s, ink = `--ink:${inkOn(room.color)}`;
+        return i ? html`<ha-icon class="label ${look(s)}" style="${ink};left:${i.x}px;top:${i.y}px" icon=${room.icon}></ha-icon>`
+          : html`<div class="label name ${look(s)}" style="${ink};left:${n.x}px;top:${n.y}px;width:${n.right - n.x}px;height:${n.bottom - n.y}px${letters ? `;font-size:${letters}px;padding-inline:4px` : ''}">${room.name}</div>`;
       })}
       ${spot ? html`<div class="marker vacuum" style="left:${spot.x}px;top:${spot.y}px;width:${spot.size}px;height:${spot.size}px">${ROBOT_FROM_ABOVE}</div>` : nothing}
     </div>`;
@@ -625,27 +617,12 @@ export class VacuumWindow extends LitElement {
           @click=${() => c.set('dust_collection_mode', id)}>${nameOf(id)}</button>`)}</div>` : nothing}
       ${volume !== undefined || dnd !== undefined ? html`<hr>` : nothing}
       ${totals ? html`<div class="item"><span>${many(totals.count, 'clean')}<small>${Math.round(totals.area).toLocaleString('en')} m² in ${many(Math.round(totals.time), 'hour')}, all together</small></span></div>` : nothing}
-      ${this._rooms.length || c.list?.length ? html`<button class="arrow" @click=${this._openEditor}><span>Edit map<small>${this._rooms.length ? 'Rooms, their shapes and the dock' : 'No map yet'}</small></span>${icon('right')}</button>` : nothing}
       <button class="arrow" @click=${this._details}><span>Home Assistant details<small>Everything the robot offers</small></span>${icon('right')}</button>`;
   };
 
   private _details = () => {
     this._closeMenu();
     this.dispatchEvent(new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId: this.config.entity } }));
-  };
-
-  // ---------- map editor: its place is ready, the editor itself isn't ----------
-
-  private _openEditor = async () => {
-    this._menu = null;
-    this._editor = true;
-    this.requestUpdate();
-    await this.updateComplete;
-    this._find('.editor .back')?.focus({ preventScroll: true });
-  };
-  private _closeEditor = () => {
-    this._editor = false;
-    this.requestUpdate();
   };
 
   static styles = styles;

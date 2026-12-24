@@ -124,14 +124,9 @@ describe('closing', () => {
     await settle(20);
     expect(open_()).toBeNull();
   });
-  test('Escape goes back one step: the menu, the editor’s page, the window', async () => {
+  test('Escape goes back one step: the menu, the window', async () => {
     const escape = async () => { ways.Escape(); await settle(); };
     await open();
-    await click(button('Robot settings'));
-    await click(button('Edit map'));
-    expect($('.editor').textContent).toContain('The map editor is still in the works');
-    await escape();
-    expect(all('.editor')).toHaveLength(0);
     await click(button('Robot settings'));
     await escape();
     expect(all('.menu')).toHaveLength(0);
@@ -212,6 +207,19 @@ describe('commands', () => {
     await open();
     await click(room('Study'));
     expect(controlOf('vacuum.rover').picked).toEqual([]);
+    expect(all('.room.off').map((r) => r.getAttribute('aria-label'))).toEqual(['Study']);
+  });
+  test('a robot that takes no rooms doesn’t show them all as left out', async () => {
+    await show('simple', {}, { map: HOMES.map.map });
+    await open();
+    expect([all('.room.fixed').length, all('.room.off').length]).toEqual([5, 0]);
+  });
+  test.each(['map', 'none'] as const)('nothing leads to an editor: %s', async (house) => {
+    await show('rover', {}, { map: HOMES[house].map });
+    await open();
+    await click(button('Robot settings'));
+    expect(words()).toContain('Home Assistant details');
+    expect(words()).not.toMatch(/edit/i);
   });
   test('a part starts again only after a Yes', async () => {
     await open();
@@ -243,7 +251,6 @@ describe('what a robot doesn’t offer isn’t there', () => {
     expect(words()).toContain('Vacuum the whole basement');
     await click(button('Robot settings'));
     expect(words()).toContain('Locks the buttons on the robot');
-    expect(words()).not.toContain('Edit map');
   });
   test('with three commands and its state', async () => {
     await show('simple');

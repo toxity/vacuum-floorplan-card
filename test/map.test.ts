@@ -1,11 +1,11 @@
-// Where the rooms, their names, icons and the robot go, on every invented map and on screens of three sizes.
+// Where the rooms, their names and the robot go, on every invented map and on screens of three sizes.
 import { describe, expect, test } from 'vitest';
 import { inkOn, layOut, textIn, type Plan, type Room } from '../src/map';
 import type { MapConfig } from '../src/robot';
 import { HOMES, type HomeName } from '../demo/samples';
 
 const measure = (text: string) => text.length * 8;
-const PHONE = { padding: 8, line: 16, tab: [40, 34] as [number, number], measure }, TABLET = { padding: 10, line: 18, tab: [48, 40] as [number, number], measure };
+const PHONE = { size: 13, padding: 8, line: 16, measure }, TABLET = { size: 15, padding: 10, line: 18, measure };
 const typeOf = (width: number) => (width > 380 ? TABLET : PHONE);
 const lay = (home: HomeName, width: number, height: number) => {
   const map: MapConfig = HOMES[home].map!;
@@ -13,7 +13,6 @@ const lay = (home: HomeName, width: number, height: number) => {
   return layOut(rooms, map.dock, width, height, typeOf(width));
 };
 type Box = { x: number; y: number; right: number; bottom: number };
-const apart = (a: Box, b: Box) => a.x >= b.right || a.right <= b.x || a.y >= b.bottom || a.bottom <= b.y;
 /** The corners of a room as they're drawn. */
 const outline = (plan: Plan, i: number): Box => {
   const numbers = plan.shapes[i].path.match(/-?[\d.]+ -?[\d.]+/g)!.map((pair) => pair.split(' ').map(Number));
@@ -29,17 +28,15 @@ describe.each<[HomeName, number, number]>((['map', 'small', 'odd'] as const).fla
     expect(plan.y + plan.height).toBeLessThanOrEqual(height);
     expect(JSON.stringify(plan)).not.toMatch(/null,"y"|NaN|Infinity/);
   });
-  test('every name and icon stays in its room and off each other', () => {
+  test('every room has its name, or its icon if it is too small, inside its walls', () => {
     plan.shapes.forEach((shape, i) => {
-      const room = outline(plan, i), { tab } = shape, name = textIn(shape.room.name, shape.name, typeOf(width));
-      for (const box of [shape.look === 'bare' ? null : name, tab]) {
-        if (!box) continue;
-        expect(box.x, shape.room.name).toBeGreaterThanOrEqual(room.x - 1);
-        expect(box.right, shape.room.name).toBeLessThanOrEqual(room.right + 1);
-        expect(box.y, shape.room.name).toBeGreaterThanOrEqual(room.y - 1);
-        expect(box.bottom, shape.room.name).toBeLessThanOrEqual(room.bottom + 1);
-      }
-      if (tab && shape.look !== 'bare') expect(apart(name, tab), shape.room.name).toBe(true);
+      const room = outline(plan, i), { icon } = shape, type = typeOf(width);
+      const box = icon ? { x: icon.x - 12, y: icon.y - 12, right: icon.x + 12, bottom: icon.y + 12 } : textIn(shape.room.name, shape.name, type, shape.letters);
+      expect(box.x, shape.room.name).toBeGreaterThanOrEqual(room.x - 1);
+      expect(box.right, shape.room.name).toBeLessThanOrEqual(room.right + 1);
+      expect(box.y, shape.room.name).toBeGreaterThanOrEqual(room.y - 1);
+      expect(box.bottom, shape.room.name).toBeLessThanOrEqual(room.bottom + 1);
+      expect(shape.letters ?? type.size, shape.room.name).toBeGreaterThanOrEqual(11);
     });
   });
   test('the dock is in the drawing', () => {
@@ -52,6 +49,12 @@ describe.each<[HomeName, number, number]>((['map', 'small', 'odd'] as const).fla
 test('neighbours leave a gap between their walls', () => {
   const plan = lay('map', 396, 318), of = (name: string) => outline(plan, plan.shapes.findIndex((s) => s.room.name === name));
   expect(of('kitchen').x - of('living').right).toBeCloseTo(8, 0);
+});
+test('a name takes smaller letters before it gives way to the icon', () => {
+  const of = (name: string) => layOut([{ name, icon: 'mdi:door', color: '#fff', points: [[0, 0], [1, 0], [1, 1], [0, 1]] }], undefined, 90, 90, TABLET).shapes[0];
+  expect(of('Bathroom')).toMatchObject({ letters: undefined, icon: null });
+  expect(of('Conservatory')).toMatchObject({ letters: 12.5, icon: null });
+  expect(of('Conservatory-and-gym').icon).not.toBeNull();
 });
 test('a map without a dock', () => {
   const rooms: Room[] = [{ name: 'Room', icon: '', color: '#fff', points: [[0, 0], [100, 0], [100, 100], [0, 100]] }];

@@ -20,7 +20,7 @@ The number becomes `segment`. No rooms in the answer? Save the map and name its 
 
 ## 2. Find the areas
 
-A room takes its name and icon from a Home Assistant area. To see the ids of your areas, put this into **Developer tools → Template**:
+A room takes its name from a Home Assistant area. To see the ids of your areas, put this into **Developer tools → Template**:
 
 ```jinja
 {{ areas() }}
@@ -61,7 +61,6 @@ map:
       points: [[0, 7], [7, 7], [7, 11], [0, 11]]
     - name: Hallway
       segment: 4
-      icon: mdi:door
       points: [[0, 4], [5, 4], [5, 5], [12, 5], [12, 7], [0, 7]]
 ```
 
@@ -74,8 +73,8 @@ map:
 |---|---|---|
 | `points` | yes | Its corners, at least three |
 | `area` or `name` | yes | The Home Assistant area, or a name for a room without one |
-| `segment` | no | The robot's number of the room. Without it the room is drawn but can't be picked |
-| `icon` | no | By default the area's icon |
+| `segment` | no | The robot's number of the room. Without it the room is only a faint outline and can't be picked |
+| `icon` | no | Shown only in a room too small for its name. By default the area's icon |
 | `color` | no | As `'#rrggbb'`, by default grey |
 
 ## 5. Check it
@@ -85,9 +84,9 @@ Save, and open the window with ⋯.
 | What you see | What to do |
 |---|---|
 | `"map" needs "rooms"…` | A room has neither `area` nor `name`, or fewer than three corners |
-| A room can't be tapped | Its `segment` is missing |
+| A room is only a faint outline and can't be tapped | Its `segment` is missing |
 | "1 room isn't on the map yet" | The robot knows a room whose number isn't in your map |
 | A room has a strange shape | Its corners aren't in order around the room |
 | The wrong room gets cleaned | Its `segment` is wrong. A new map in the robot's app can change the numbers |
 
-A visual editor is planned for later. Until then "Edit map" in the window only says so.
+A visual editor is planned for later.

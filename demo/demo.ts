@@ -4,8 +4,12 @@ import './style.css';
 import { answer, house, link, robot, screen, SCREENS, show, SHOW, state, view, width } from './choice';
 import { GROUPS, HOMES, ROBOTS, STATES, statesOf } from './samples';
 
-// Reloads after every saved change.
-new EventSource('/esbuild').addEventListener('change', () => location.reload());
+// Reloads after every saved change. The browser keeps pages you left, and allows six connections at once: without closing
+// them, the page would hang after a few choices.
+const changes = new EventSource('/esbuild');
+changes.addEventListener('change', () => location.reload());
+addEventListener('pagehide', () => changes.close());
+addEventListener('pageshow', ({ persisted }) => persisted && location.reload());
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: object = {}, ...inside: (Node | string)[]) => {
   const element = Object.assign(document.createElement(tag), props);
