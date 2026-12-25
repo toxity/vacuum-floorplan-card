@@ -62,6 +62,13 @@ describe('texts', () => {
   test('a clean is noticed at the dock, before the first percent', () => {
     expect(says({ ...run, vacuum: 'docked', status: 'washing_the_mop', progress: 0 }).text).toBe('Washing the mop | 54 m² · battery 71%');
   });
+  test('between vacuuming and mopping the clean goes on at the dock', () => {
+    const half = { ...run, status: 'segment_cleaning', progress: 53, area: 8, minutes: 6 };
+    const at = (vacuum: string, status: string) => says({ ...half, vacuum, status });
+    expect([at('returning', 'going_to_wash_the_mop'), at('docked', 'emptying_the_bin'), at('docked', 'attaching_the_mop')].map((m) => [m.title, m.word, m.share])).toEqual([
+      ['Going to wash the mop', 'Pause', 0.53], ['Emptying the bin', 'Pause', 0.53], ['Attaching the mop', 'Pause', 0.53],
+    ]);
+  });
   test('the mop coming off is a clean that has begun, before the cleaning sensor knows', () => {
     const m = says(STATES.detaching.s);
     expect(m.text).toBe('Detaching the mop | battery 100%'); // no area: it's still that of the last clean

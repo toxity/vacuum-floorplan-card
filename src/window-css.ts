@@ -185,7 +185,7 @@ export const styles = css`
   .modes button.on { border-color: #8c8c8c; background: var(--chosen); color: #fff; }
   .modes button:disabled { color: var(--off); }
   .modes button small { display: block; font-size: 12px; line-height: 16px; font-weight: 400; }
-  .modes .more { flex: 0 0 76px; flex-direction: column; gap: 0; } /* as wide as Find under it, so that the modes never move */
+  .modes .more { flex: 0 0 76px; flex-direction: column; gap: 0; line-height: 18px; text-align: center; } /* as wide as Find under it, so that the modes never move */
   .how .preset > * { max-height: none; }
   .preset { align-items: stretch; }
   .row-names { display: grid; gap: 10px; }
@@ -310,7 +310,7 @@ export const styles = css`
     .how { gap: 16px; }
     .how .row > * { height: auto; min-height: 0; max-height: none; }
     .modes { gap: 8px; margin: 0; }
-    .modes button { min-width: 0; flex-direction: column; justify-content: flex-start; gap: 4px; height: 92px; padding: 10px 2px 0; font-size: 13px; line-height: 15px; text-align: center; }
+    .modes button { min-width: 0; flex-direction: column; justify-content: flex-start; gap: 4px; height: 92px; padding: 10px 2px 0; font-size: 13px; line-height: 15px; text-align: center; text-wrap: balance; }
     .modes.two button { height: 80px; } /* two modes: their names need one line */
     .modes button small { margin-top: 2px; font-size: 11px; line-height: 13px; }
     .modes .more { flex: 0 0 56px; justify-content: center; padding: 0 5px; font-size: 12px; }

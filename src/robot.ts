@@ -27,6 +27,8 @@ export interface Config {
   entity: string;
   name?: string;
   tank_washed?: string;
+  /** The robot has the app's mode "Vac followed by Mop", which Home Assistant doesn't tell. */
+  vacuum_then_mop?: boolean;
   /** What the robot cleans, for "Whole home". */
   floor?: string;
   map?: MapConfig;
@@ -76,6 +78,9 @@ export interface Memory {
   /** Picked in the window for the next clean. */
   picked: number[];
   passes: number;
+  /** The mode "Vacuum, then mop" is offered, and what reads as "vacuum and mop" is taken for it. */
+  vacuum_then_mop?: boolean;
+  thenMop: boolean;
   /** What the running clean was started with here. `null`: started elsewhere. */
   started: Job | null;
   /** How far the clean was when Dock ended it here, "62%" or "". `null`: it wasn't ended here. */
@@ -88,7 +93,7 @@ export interface Memory {
   list: { segment: number; name: string }[] | null;
 }
 export const NOTHING: Memory = {
-  place: null, homeward: false, covers: null, pending: {}, failed: '', picked: [], passes: 1, started: null, ended: null, held: {}, last: {}, list: null,
+  place: null, homeward: false, covers: null, pending: {}, failed: '', picked: [], passes: 1, thenMop: true, started: null, ended: null, held: {}, last: {}, list: null,
 };
 
 // ---------- finding the robot's entities ----------
@@ -162,6 +167,12 @@ export const homewardOf = (vacuum: string, status: string, last: boolean) =>
 
 /** For the whole robot: they decide suction, water, route and passes together. */
 export const PRESETS = ['smart_mode', 'custom'];
+/**
+ * First vacuums everything, then washes the mop and mops. Home Assistant doesn't know this mode yet, so the card keeps it
+ * itself and sends the robot's own command. Once `cleaning_mode` offers it, all of that can go, and the setting
+ * `vacuum_then_mop` too: https://github.com/Python-roborock/python-roborock/pull/1024
+ */
+export const THEN_MOP = 'vac_then_mop';
 export const isPreset = (mode: string) => PRESETS.includes(mode);
 
 /** What the robot reports. `null` is something it doesn't have or doesn't say. */
@@ -225,7 +236,10 @@ export function readRobot(hass: Hass, config: Pick<Config, 'entity' | 'tank_wash
 
   // A preset replaces the mode, whose entity then reads "unknown". After a change of the water it does so for a while too.
   const fan = setting('fan_speed'), water = setting('mop_intensity');
-  const mode = isPreset(fan) ? fan : text('cleaning_mode') || (water === 'off' ? 'vacuum' : fan === 'off' && water ? 'mop' : memory.last.cleaning_mode ?? '');
+  const read = isPreset(fan) ? fan : text('cleaning_mode') || (water === 'off' ? 'vacuum' : fan === 'off' && water ? 'mop' : memory.last.cleaning_mode ?? '');
+
+  // Home Assistant reads both as "vacuum and mop". The one with both at once is rare, so it counts only where it was picked.
+  const mode = read === 'vac_and_mop' && memory.vacuum_then_mop && memory.thenMop ? THEN_MOP : read;
 
   // The robot has its own names for the rooms. Its list, once it's here, leads from them to the map's.
   const here = text('current_room');
@@ -296,8 +310,9 @@ export function readDetails(hass: Hass, entity: string, ids: Ids, memory: Memory
   const since = robot ? hass.devices[robot]?.created_at : undefined;
   const modes = options('cleaning_mode');
   const water = options('mop_intensity');
+  const offered = modes.length ? ['vac_and_mop', 'vacuum', 'mop'].filter((mode) => modes.includes(mode)) : water.includes('off') ? ['vac_and_mop', 'vacuum'] : [];
   return {
-    modes: modes.length ? ['vac_and_mop', 'vacuum', 'mop'].filter((mode) => modes.includes(mode)) : water.includes('off') ? ['vac_and_mop', 'vacuum'] : [],
+    modes: memory.vacuum_then_mop ? [THEN_MOP, ...offered] : offered,
     presets: PRESETS.filter((preset) => options('fan_speed').includes(preset)),
     /** By translation key: what is set, and what else there is. */
     set: (key: string) => ({ now: setting(key), options: options(key).filter((o) => o !== 'off' && o !== 'unknown' && !isPreset(o)) }),
@@ -324,8 +339,8 @@ export type Kind = 'offline' | 'problem' | 'cleaning' | 'paused' | 'trip' | 'sto
 const AT_WORK = ['washing_the_mop', 'emptying_the_bin', 'attaching_the_mop'];
 const REPLIES: Record<Move, string> = { start: 'Starting…', pause: 'Pausing…', stop: 'Stopping…', dock: 'Sending home…', spot: 'Starting…' };
 export const PASSES = ['', '', 'twice', 'three times'];
-const VERBS: Record<string, string> = { vac_and_mop: 'Vacuum and mop', vacuum: 'Vacuum', mop: 'Mop' };
-export const MODES: Record<string, string> = { vac_and_mop: 'Vacuum and mop', vacuum: 'Vacuum only', mop: 'Mop only' };
+const VERBS: Record<string, string> = { vac_then_mop: 'Vacuum, then mop', vac_and_mop: 'Vacuum and mop', vacuum: 'Vacuum', mop: 'Mop' };
+export const MODES: Record<string, string> = { vac_then_mop: 'Vacuum, then mop', vac_and_mop: 'Vacuum and mop', vacuum: 'Vacuum only', mop: 'Mop only' };
 /** Without a mop on it the robot vacuums, whatever is set. */
 export const modeOf = (r: Robot) => (r.mopless ? 'vacuum' : r.mode);
 

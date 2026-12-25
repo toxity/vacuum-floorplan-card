@@ -40,7 +40,7 @@ export class DemoRobot {
     const key = this.hass().entities[data.entity_id]?.translation_key ?? '';
     const jobs = { mop_washing: 'washing_the_mop', mop_drying: 'charging', dust_emptying: 'emptying_the_bin' } as const;
     if (service === 'start') this.change(s.vacuum === 'paused' && !s.cleaning ? { vacuum: 'returning', status: 'returning_home' } : { ...fresh, ...begun, status: s.cleaning ? s.status.replace('paused', 'cleaning') : 'cleaning' });
-    if (service === 'send_command') this.change({ ...fresh, ...begun, status: 'segment_cleaning' });
+    if (service === 'send_command' && data.command !== 'app_set_clean_sequence_type') this.change({ ...fresh, ...begun, status: 'segment_cleaning' });
     if (service === 'clean_spot') this.change({ ...fresh, ...begun, status: 'spot_cleaning' });
     if (service === 'pause') this.change({ vacuum: 'paused', status: 'paused' });
     if (service === 'stop') this.change({ vacuum: 'idle', status: 'idle', cleaning: false, progress: 0, cleanedDays: 0 });

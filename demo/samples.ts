@@ -21,7 +21,7 @@ type Has = 'sensors' | 'percent' | 'dock' | 'rooms';
 const ALL = 4 + 8 + 16 + 256 + 512 + 1024 + 8192;
 /** The invented robots. `features` and `has`: what Home Assistant offers for each. */
 export const ROBOTS = {
-  rover: { name: 'Rover: everything', features: ALL, has: ['sensors', 'percent', 'dock', 'rooms'], config: { entity: 'vacuum.rover', name: 'Rover', tank_washed: 'input_button.tank' } },
+  rover: { name: 'Rover: everything', features: ALL, has: ['sensors', 'percent', 'dock', 'rooms'], config: { entity: 'vacuum.rover', name: 'Rover', tank_washed: 'input_button.tank', vacuum_then_mop: true } },
   scout: { name: 'Scout: no percentage, no dock, no rooms', features: ALL, has: ['sensors'], config: { entity: 'vacuum.scout', name: 'Scout', floor: 'basement' } },
   simple: { name: 'Simple: start, stop and dock', features: 8 + 16 + 8192, has: [], config: { entity: 'vacuum.simple', name: 'Simple' } },
   basic: { name: 'Basic: only its state', features: 0, has: [], config: { entity: 'vacuum.basic' } },
@@ -130,7 +130,7 @@ export const STATES: Record<string, State> = {
   cleaning: { group: 'Cleaning', name: 'Cleaning', s: sample(run) },
   paused: { group: 'Cleaning', name: 'Paused', s: sample({ ...run, vacuum: 'paused', status: 'paused' }) },
   rooms: { group: 'Cleaning', name: '2 rooms', needs: 'rooms', past: rooms(), s: sample({ ...run, status: 'segment_cleaning', progress: 45, room: 'Living' }) },
-  twice: { group: 'Cleaning', name: '2 rooms, twice', needs: 'rooms', window: true, past: rooms(2), s: sample({ ...run, status: 'segment_cleaning', progress: 45, room: 'Living' }) },
+  twice: { group: 'Cleaning', name: '2 rooms, twice', needs: 'rooms', window: true, past: (c) => { c.setMode('vac_and_mop'); rooms(2)(c); }, s: sample({ ...run, status: 'segment_cleaning', progress: 45, room: 'Living' }) },
   elsewhere: { group: 'Cleaning', name: 'Rooms, started elsewhere', needs: 'rooms', window: true, s: sample({ ...run, status: 'segment_cleaning', progress: 45, room: 'Living' }) },
   zone: { group: 'Cleaning', name: 'An area from the app', needs: 'sensors', window: true, s: sample({ ...run, status: 'zoned_cleaning', progress: 40, area: 5 }) },
   spot: { group: 'Cleaning', name: 'A spot', needs: 'sensors', window: true, s: sample({ ...run, status: 'spot_cleaning', progress: 40, area: 1 }) },
@@ -172,6 +172,7 @@ export const STATES: Record<string, State> = {
   refused: { group: 'Just tapped', name: 'A setting was refused', needs: 'sensors', window: true, s: sample(), tap: (c) => c.set('fan_speed', 'max'), fail: true },
   finding: { group: 'Just tapped', name: 'Find just tapped', needs: 'sensors', window: true, s: sample(), tap: (c) => c.locate() },
 
+  atonce: { group: 'Settings', name: 'Vacuum and mop at once', needs: 'dock', window: true, past: (c) => c.setMode('vac_and_mop'), s: sample() },
   smart: { group: 'Settings', name: 'Smart', needs: 'dock', window: true, s: sample({ mode: 'unknown', suction: 'smart_mode', route: 'smart_mode' }) },
   perroom: { group: 'Settings', name: 'Per room', needs: 'dock', window: true, s: sample({ mode: 'unknown', suction: 'custom', route: 'custom' }) },
   maxplus: { group: 'Settings', name: 'Vacuum only, Max+', needs: 'dock', window: true, s: sample({ ...vac, suction: 'max_plus' }) },

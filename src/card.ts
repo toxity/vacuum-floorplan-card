@@ -37,6 +37,7 @@ export class VacuumFloorplanCard extends LitElement {
     this._control?.hide(this);
     this._control = controlOf(config.entity);
     this._control.tank_washed = config.tank_washed;
+    this._control.vacuum_then_mop = config.vacuum_then_mop;
     if (this.isConnected) this._control.show(this, true);
     if (this._hass) this._control.update(this._hass);
     this.requestUpdate();

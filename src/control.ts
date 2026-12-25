@@ -1,7 +1,7 @@
 // What was tapped, started, failed and last set: one record per robot. The small widget and the window share it, and it
 // stays when either is gone. Everything sent to the robot goes out from here, one call after the other.
 import {
-  amount, CARD_KEYS, findEntities, homewardOf, isPreset, MOVES, PARTS, placeOf, reader, readRobot,
+  amount, CARD_KEYS, findEntities, homewardOf, isPreset, MOVES, PARTS, placeOf, reader, readRobot, THEN_MOP,
   type DockJob, type Hass, type Ids, type Job, type Memory, type Move, type Place,
 } from './robot';
 
@@ -39,6 +39,7 @@ export class Control implements Memory {
   private _all: string[] = [];
   /** From the card's settings, because a wash changes what is due. */
   tank_washed?: string;
+  vacuum_then_mop?: boolean;
   place: Place = null;
   homeward = false;
   covers: Memory['covers'] = null;
@@ -46,6 +47,7 @@ export class Control implements Memory {
   failed = '';
   picked: number[] = [];
   passes = 1;
+  thenMop: boolean;
   started: Job | null;
   ended: string | null = null;
   held: Record<string, Held> = {};
@@ -73,6 +75,7 @@ export class Control implements Memory {
     // In the browser's storage, because a phone loads the page again in the middle of a clean.
     this._store = `vacuum-floorplan-card/${entity}`;
     this.started = JSON.parse(localStorage.getItem(this._store) ?? 'null');
+    this.thenMop = localStorage.getItem(`${this._store}/at-once`) === null;
   }
 
   // ---------- news from Home Assistant ----------
@@ -121,7 +124,8 @@ export class Control implements Memory {
 
     // What the clean was started with is forgotten when it's over, also one that ended while nobody looked. The end can
     // also change right after a start, so there's a minute of slack.
-    const { running, locked } = this.robot();
+    const { running, locked, mode } = this.robot();
+    if (mode === THEN_MOP) this.passes = 1; // it has no more
     if (!running) this.covers = null;
     else this.covers = KIND.find(([start]) => status.startsWith(start))?.[1] ?? this.covers;
     if (this.started && (!locked || Date.parse(this._read('last_clean_end')) > (this.started.at ?? 0) + 60_000)) this._setStarted(null);
@@ -252,6 +256,12 @@ export class Control implements Memory {
   }
   private _forget = () => this._pick({ rooms: [], passes: 1 });
 
+  private _setThenMop(on: boolean) {
+    this.thenMop = on;
+    if (on) localStorage.removeItem(`${this._store}/at-once`);
+    else localStorage.setItem(`${this._store}/at-once`, '');
+  }
+
   private _setStarted(job: Job | null) {
     this.started = job;
     if (job) localStorage.setItem(this._store, JSON.stringify(job));
@@ -280,6 +290,10 @@ export class Control implements Memory {
       ? this._vacuum('send_command', { command: 'app_segment_clean', params: [{ segments, ...(passes > 1 && { repeat: passes, clean_order_mode: 0 }) }] })
       : undefined;
     this._refused = false;
+    // Before every start: the robot may forget it after a clean, and the app may have left it on.
+    if (this.vacuum_then_mop) {
+      this._send(this._vacuum('send_command', { command: 'app_set_clean_sequence_type', params: { type: r.mode === THEN_MOP ? 1 : 0 } })).catch(() => { this._refused = true; });
+    }
     this._move('start', () => this.robot().running, call, () => !this._refused);
     this._setStarted({ rooms, passes, at: Date.now() });
   }
@@ -349,7 +363,7 @@ export class Control implements Memory {
     this._pickNow(this.picked, passes);
   }
   private _pickNow(rooms: number[], passes: number) {
-    this._pick({ rooms, passes: this.numbers(rooms) ? passes : 1 });
+    this._pick({ rooms, passes: this.numbers(rooms) && this.robot().mode !== THEN_MOP ? passes : 1 });
     this._draw();
   }
 
@@ -399,8 +413,13 @@ export class Control implements Memory {
    * mode, which resets all three. So what differs afterwards is set again.
    */
   setMode(next: string) {
-    const now = this.robot().mode;
+    let now = this.robot().mode;
     if (next === now) return;
+    // For Home Assistant both modes with vacuum and mop are the same, and so are their settings.
+    if (this.vacuum_then_mop) this._setThenMop(next !== 'vac_and_mop');
+    if (next === THEN_MOP) this.passes = 1;
+    [next, now] = [next, now].map((mode) => (mode === THEN_MOP ? 'vac_and_mop' : mode));
+    if (next === now) return this._draw();
     const [suction, water, route] = ['fan_speed', 'mop_intensity', 'mop_mode'].map(this.now);
     if (!isPreset(now)) this._kept[now] = { suction, water, route };
     if (isPreset(next)) {

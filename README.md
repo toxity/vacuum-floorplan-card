@@ -21,7 +21,7 @@ The buttons are Start / Pause / Resume, Dock, and ⋯, which opens the window.
 ## The window
 
 - **Where:** a floor plan drawn from the card's settings. Tap rooms to clean only those, once, twice or three times.
-- **How:** vacuum and mop, vacuum only or mop only, and suction, water and route. Every mode comes back with the settings it was left with.
+- **How:** vacuum and mop, at once or one after the other, vacuum only or mop only, and suction, water and route. Every mode comes back with the settings it was left with.
 - **The dock:** wash the mop, dry it, empty the bin.
 - **Care:** what is left of each part, about when it's due, and a tap to start its counter again.
 - **Robot settings:** voice volume, do not disturb, child lock, how strongly the bin is emptied, and the totals.
@@ -49,10 +49,10 @@ Other robots may work too, also from other integrations, but none are tested. Th
 
 Both were tried in a real home:
 
-- **Qrevo 2 Pro:** Start, Pause, Resume, Stop and Dock, one picked room, two passes, suction and water changed during a clean, and the dock's jobs.
+- **Qrevo 2 Pro:** Start, Pause, Resume, Stop and Dock, one picked room, two passes, the robot's part of "Vacuum, then mop" (one room, not started from the card), suction and water changed during a clean, and the dock's jobs.
 - **S6 MaxV:** Start, Pause, Resume and Dock.
 
-Not tried on a robot yet: three passes, several rooms at once, mop only, and starting while the dock has a problem.
+Not tried on a robot yet: three passes, several rooms at once, mop only, "Vacuum, then mop" started from the card, and starting while the dock has a problem.
 
 ## Installing
 
@@ -65,6 +65,7 @@ type: custom:vacuum-floorplan-card
 entity: vacuum.my_robot
 name: Rover
 tank_washed: input_button.tank_washed
+vacuum_then_mop: true
 floor: home
 ```
 
@@ -73,6 +74,7 @@ floor: home
 | `entity` | yes | The robot, a `vacuum` entity |
 | `name` | no | Its name in "Rover is offline". By default the name it has in Home Assistant |
 | `tank_washed` | no | An `input_button` that is pressed whenever the dirty water tank gets washed. The card then asks for a wash after 7 days, if the robot has cleaned since. Without it nothing is said about the tank. Make it yourself for now, as a helper of the type Button; a set-up in the window is planned |
+| `vacuum_then_mop` | no | `true` if the robot's app has the mode "Vac followed by Mop". It becomes the first mode in the window, **Vacuum, then mop**, and "Vacuum and mop" moves under ⋯ |
 | `floor` | no | What the robot cleans, for "Whole home" and "Vacuum the whole home". By default `home`. For example `basement` |
 | `map` | no | The floor plan in the window: [how to draw it](https://github.com/toxity/vacuum-floorplan-card/blob/main/docs/map.md). Without it the window has no map |
 
@@ -86,6 +88,7 @@ The card finds the robot's other entities by itself, also when they were renamed
 - **Home Assistant hears from the robot up to 30 s late.** The tapped button answers at once and waits. After a minute without news the card says "The robot didn't react", for a minute.
 - **"Stopped"** means the robot stands idle outside its dock. Home Assistant says `idle` in the dock too, so the card goes by what it saw last. When it saw nothing, for example right after the page opened, it only says "Idle" and doesn't draw the robot.
 - **Picked rooms, and two or three passes,** go out as Roborock's own command. They need the robot's list of rooms, which the window asks for once when it opens.
+- **Vacuum, then mop** is the app's "Vac followed by Mop": the robot vacuums everything, then mops, always in one pass: a room sent with two passes got one. The percentage starts anew for the mopping. Home Assistant [doesn't know this mode yet](https://github.com/Python-roborock/python-roborock/issues/914) and reads it as "vacuum and mop". So with `vacuum_then_mop` the card takes that for "Vacuum, then mop", unless "Vacuum and mop" was picked on this screen, and tells the robot which one it is right before every start.
 - **What a clean covers** is known only on the screen that started it. Home Assistant doesn't tell which rooms were picked, so every other screen shows only the current one.
 - **Marking a part** as cleaned or replaced needs the robot's reset buttons. Home Assistant has them disabled at first: enable them on the robot's device page. Without them the parts only show what is left.
 - **The window closes** with ✕, Escape, a tap beside it, and the phone's Back.

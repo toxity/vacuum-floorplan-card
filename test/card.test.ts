@@ -34,7 +34,7 @@ beforeEach(async () => {
   localStorage.clear();
   hass = undefined!;
   card = document.createElement('vacuum-floorplan-card') as VacuumFloorplanCard;
-  card.setConfig(config('rover'));
+  card.setConfig({ ...config('rover'), vacuum_then_mop: undefined });
   document.body.append(card);
   await report({});
 });

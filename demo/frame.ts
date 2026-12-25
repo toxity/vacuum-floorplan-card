@@ -34,7 +34,7 @@ customElements.define('ha-icon', class extends HTMLElement {
 /** One card in a state. Its commands go nowhere until the state is reached, then to `robot`. */
 function add(id: string, live: boolean) {
   const { name, s, before, past, tap, fail } = STATES[id];
-  localStorage.removeItem(`vacuum-floorplan-card/${config(robot).entity}`); // what the last state started
+  for (const kept of ['', '/at-once']) localStorage.removeItem(`vacuum-floorplan-card/${config(robot).entity}${kept}`); // what the last state started and picked
   controls.clear(); // side by side, every card needs a record of its own
   const card = document.createElement('vacuum-floorplan-card') as VacuumFloorplanCard;
   const settings = config(robot, house);

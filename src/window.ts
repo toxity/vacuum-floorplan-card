@@ -7,7 +7,7 @@ import type { Icon } from './icons';
 import { inkOn, layOut, type Plan, type Room, type Shape } from './map';
 import {
   amount, dayText, isDue, isPreset, jobText, leftText, message, modeOf, MODES, nameOfRoom, paceOf, percentLeft, plan,
-  readDetails, readRobot, timeText, washedText, whenDue, words,
+  readDetails, readRobot, THEN_MOP, timeText, washedText, whenDue, words,
   type Config, type Details, type DockJob, type Part, type Robot,
 } from './robot';
 import { styles } from './window-css';
@@ -42,7 +42,7 @@ const SETTINGS: Setting[] = [
   { key: 'mop_mode', name: 'Route', icon: 'route', everyday: ['fast', 'standard', 'deep_plus'], unused: { vacuum: 'Only used with the mop' } },
 ];
 /** Shorter names than the robot's own ids. */
-const NAMES: Record<string, string> = { max_plus: 'Max+', deep_plus: 'Deep+', smart_mode: 'Smart', custom: 'Per room' };
+const NAMES: Record<string, string> = { max_plus: 'Max+', deep_plus: 'Deep+', smart_mode: 'Smart', custom: 'Per room', vac_and_mop: MODES.vac_and_mop };
 const nameOf = (id: string) => NAMES[id] ?? words(id);
 
 const PRESET: Record<string, { note: string; passes: string; text: string }> = {
@@ -296,7 +296,7 @@ export class VacuumWindow extends LitElement {
     const { what, rooms, passes, going } = plan(r, c);
     const locked = r.offline || going;
     const own = PRESET[r.mode]?.passes; // a preset brings its own
-    const waits = r.can.send && !going && !own && !c.numbers(); // the robot's room numbers aren't here yet
+    const waits = r.can.send && !going && !own && r.mode !== THEN_MOP && !c.numbers(); // the robot's room numbers aren't here yet
     const missing = this._missing();
     const hint = r.offline ? '' : waits ? '×2 and ×3 wait for the robot’s list of rooms' : !map ? '' : [
       what === 'rooms' ? 'Only the current room is known'
@@ -314,7 +314,7 @@ export class VacuumWindow extends LitElement {
         ${r.can.send ? html`<div>
           <span>Passes</span>
           ${own ? html`<div class="not-used passes-off">${own}</div>` : html`<div class="choice passes" role="group" aria-label="Passes">
-            ${[1, 2, 3].map((n) => html`<button class=${n === passes && !r.offline ? 'on' : ''} ?disabled=${locked || (waits && n > 1)} aria-pressed=${n === passes} @click=${() => c.setPasses(n)}>×${n}</button>`)}
+            ${[1, 2, 3].map((n) => html`<button class=${n === passes && !r.offline ? 'on' : ''} ?disabled=${locked || ((waits || r.mode === THEN_MOP) && n > 1)} aria-pressed=${n === passes} @click=${() => c.setPasses(n)}>×${n}</button>`)}
           </div>`}
         </div>` : nothing}` : nothing}
       </div>
@@ -381,6 +381,8 @@ export class VacuumWindow extends LitElement {
     const { control: c, _full: full } = this;
     const mode = modeOf(r), preset = isPreset(mode);
     const locked = r.locked ? (r.homeward ? 'Once it’s home' : 'After this clean') : '';
+    // Who can vacuum first and mop afterwards seldom wants both at once, and a fourth button has no room.
+    const modes = d.modes.filter((id) => id !== 'vac_and_mop' || d.modes[0] !== THEN_MOP), rare = [...d.modes.filter((id) => !modes.includes(id)), ...d.presets];
     const settings = SETTINGS.map((s) => {
       const { now, options } = d.set(s.key);
       const known = s.everyday.filter((id) => options.includes(id));
@@ -389,14 +391,14 @@ export class VacuumWindow extends LitElement {
     }).filter((s) => s.everyday.length);
 
     return html`<section class="how" aria-label="How to clean">
-      ${d.modes.length ? html`<div class="modes ${d.modes.length + (d.presets.length ? 1 : 0) < 3 ? 'two' : ''}" role="group" aria-label="Mode">${full ? html`
-        ${d.modes.map((id) => {
+      ${d.modes.length ? html`<div class="modes ${modes.length + (rare.length ? 1 : 0) < 3 ? 'two' : ''}" role="group" aria-label="Mode">${full ? html`
+        ${modes.map((id) => {
           const on = id === mode, why = on || r.offline ? '' : locked || (r.mopless ? 'No mop on it' : '');
           return html`<button class=${on && !r.offline ? 'on' : ''} ?disabled=${r.offline || !!locked || !!why} aria-pressed=${on} @click=${() => c.setMode(id)}>
             ${icon(id as Icon)}<span>${MODES[id]}${why ? html`<small>${why}</small>` : nothing}</span></button>`;
         })}
-        ${d.presets.length ? this._more(d.presets.map(nameOf).join(', or '), preset ? mode : '', r.offline || !!locked,
-          () => this._choices(d.presets, () => c.robot().mode, (id) => PRESET[id].note, (id) => c.setMode(id))) : nothing}` : nothing}
+        ${rare.length ? this._more(rare.map(nameOf).join(', or '), rare.includes(mode) ? mode : '', r.offline || !!locked,
+          () => this._choices(rare, () => c.robot().mode, (id) => PRESET[id]?.note ?? 'Both at once', (id) => c.setMode(id))) : nothing}` : nothing}
       </div>` : nothing}
       ${preset ? html`<div class="row unused preset" style="grid-row:span ${settings.length}">
         <div class="row-names">${settings.map((s) => html`<div class="row-name">${icon(s.icon, 20)}${s.name}</div>`)}</div>

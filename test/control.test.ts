@@ -448,3 +448,83 @@ describe('who draws again', () => {
     expect([viewer.requestUpdate.mock.calls.length, small.requestUpdate.mock.calls.length]).toEqual([2, 1]);
   });
 });
+
+describe('Vacuum, then mop', () => {
+  const sequence = (type: number) => `vacuum.send_command "app_set_clean_sequence_type" {"type":${type}}`;
+  const START = 'vacuum.start';
+  /** A robot that has the mode, on a page that is loaded anew. */
+  const known = async (over: Partial<Sample> = {}) => {
+    await load('rover', over);
+    c.vacuum_then_mop = true;
+    c.open(viewer);
+    await settle();
+  };
+  const mode = () => c.robot().mode;
+  beforeEach(() => known());
+
+  test('it’s what "vacuum and mop" is taken for, until that is picked here', async () => {
+    expect(mode()).toBe('vac_then_mop');
+    c.setMode('vac_and_mop');
+    expect(mode()).toBe('vac_and_mop');
+    await known(); // also on the next day
+    expect(mode()).toBe('vac_and_mop');
+    c.setMode('vac_then_mop');
+    await known();
+    expect([mode(), calls()]).toEqual(['vac_then_mop', []]); // Home Assistant wouldn’t know the difference
+  });
+  test('the robot is told before every start, also that it’s off', async () => {
+    c.pickRoom(2);
+    c.start();
+    await allBack();
+    expect(calls()).toEqual([sequence(1), 'vacuum.send_command "app_segment_clean" [{"segments":[2]}]']);
+    await known();
+    sent = [];
+    c.setMode('vac_and_mop');
+    c.start();
+    await allBack();
+    expect(calls()).toEqual([sequence(0), START]);
+    await known({ ...vac });
+    sent = [];
+    c.start();
+    await allBack();
+    expect(calls()).toEqual([sequence(0), START]);
+  });
+  test('without that word it doesn’t start', async () => {
+    c.start();
+    await settle();
+    sent[0].refuse();
+    await settle();
+    expect([calls(), c.failed]).toEqual([[sequence(1)], 'start']);
+  });
+  test('a paused clean goes on without it', async () => {
+    await report(STATES.paused.s);
+    c.start();
+    await allBack();
+    expect(calls()).toEqual([START]);
+  });
+  test('only one pass, however it came to be the mode', async () => {
+    c.setPasses(2);
+    expect(c.passes).toBe(1);
+    c.setMode('vac_and_mop');
+    c.setPasses(3);
+    c.setMode('vac_then_mop');
+    expect(c.passes).toBe(1);
+    await report({ ...vac });
+    c.setPasses(2);
+    expect(c.passes).toBe(2);
+    await report(); // somebody else set it
+    expect([mode(), c.passes]).toEqual(['vac_then_mop', 1]);
+  });
+  test('from vacuum only it goes through the water, as to vacuum and mop', async () => {
+    await report({ ...vac });
+    c.setMode('vac_then_mop');
+    await allBack();
+    expect([calls(), mode()]).toEqual([['select.select_option mop_intensity "low"'], 'vac_then_mop']);
+  });
+  test('a robot without it is never asked', async () => {
+    c.vacuum_then_mop = false;
+    c.start();
+    await allBack();
+    expect([calls(), mode()]).toEqual([[START], 'vac_and_mop']);
+  });
+});

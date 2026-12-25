@@ -87,6 +87,7 @@ describe('opening', () => {
     expect([all('.room').length, all('.modes button').length, all('.tile').length, all('.go button').length]).toEqual([5, 4, 6, 2]);
   });
   test('the rooms are asked for once, and nothing waits for them', async () => {
+    await show('rover', {}, { vacuum_then_mop: undefined });
     calls.mockImplementation(() => new Promise(() => {}));
     await open();
     await report({ battery: 99 });
@@ -184,6 +185,7 @@ describe('commands', () => {
     expect(words()).not.toContain('End this clean?');
   });
   test('To dock and Stop appear under the finger, so they sleep for a second after a start', async () => {
+    await show('rover', {}, { vacuum_then_mop: undefined });
     calls.mockImplementation(() => new Promise(() => {}));
     await open();
     await click($('.main'));
@@ -194,6 +196,7 @@ describe('commands', () => {
     expect($('.now-title').textContent).toBe('Sending home…');
   });
   test('rooms picked on the map, twice', async () => {
+    await show('rover', {}, { vacuum_then_mop: undefined });
     await open();
     await click(room('Bedroom'));
     await click(room('Living Room'));
@@ -298,6 +301,32 @@ describe('what a robot doesn’t offer isn’t there', () => {
     await show('rover', {}, { tank_washed: undefined });
     await open();
     expect(words()).not.toContain('Dirty water tank');
+  });
+});
+
+describe('Vacuum, then mop', () => {
+  const modes = () => all('.modes button').map((b) => b.textContent!.trim());
+  const passes = () => all('.passes button').map((b) => (b as HTMLButtonElement).disabled);
+  test('is the first mode, with one pass only', async () => {
+    await show('rover');
+    await open();
+    expect(modes()).toEqual(['Vacuum, then mop', 'Vacuum only', 'Mop only', '']);
+    expect(passes()).toEqual([false, true, true]);
+    expect(words()).toContain('Vacuum, then mop the whole home');
+  });
+  test('then both at once is one of the rare modes, with all passes', async () => {
+    await show('rover');
+    await open();
+    await click($('.modes .more'));
+    await click(all('.menu button').find((b) => b.textContent!.includes('Vacuum and mop')));
+    expect(modes()[3]).toBe('Vacuum and mop');
+    expect(passes()).toEqual([false, false, false]);
+    expect(words()).toContain('Vacuum and mop the whole home');
+  });
+  test('a robot without it has both at once as the first', async () => {
+    await show('rover', {}, { vacuum_then_mop: undefined });
+    await open();
+    expect(modes()).toEqual(['Vacuum and mop', 'Vacuum only', 'Mop only', '']);
   });
 });
 
