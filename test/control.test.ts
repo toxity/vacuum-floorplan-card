@@ -470,7 +470,30 @@ describe('Vacuum, then mop', () => {
     expect(mode()).toBe('vac_and_mop');
     c.setMode('vac_then_mop');
     await known();
-    expect([mode(), calls()]).toEqual(['vac_then_mop', []]); // Home Assistant wouldn’t know the difference
+    expect(mode()).toBe('vac_then_mop');
+  });
+  test('the robot is told at once, though for Home Assistant nothing changes', async () => {
+    c.setMode('vac_and_mop');
+    await allBack();
+    c.setMode('vac_then_mop');
+    await allBack();
+    expect(calls()).toEqual([sequence(0), sequence(1)]);
+  });
+  test('it’s left before the water goes off, else the robot turns it on again', async () => {
+    c.setMode('vacuum');
+    await allBack();
+    expect([calls(), mode()]).toEqual([[sequence(0), 'select.select_option mop_intensity "off"'], 'vacuum']);
+    sent = [];
+    c.start(); // right after the pick
+    await allBack();
+    expect(calls()).toEqual([sequence(0), START]);
+  });
+  test('when the robot refuses to leave it, the window says so', async () => {
+    c.setMode('vac_and_mop');
+    await settle();
+    sent[0].refuse();
+    await settle();
+    expect(c.failed).toBe('setting');
   });
   test('the robot is told before every start, also that it’s off', async () => {
     c.pickRoom(2);
@@ -480,6 +503,8 @@ describe('Vacuum, then mop', () => {
     await known();
     sent = [];
     c.setMode('vac_and_mop');
+    await allBack();
+    sent = [];
     c.start();
     await allBack();
     expect(calls()).toEqual([sequence(0), START]);
@@ -519,7 +544,7 @@ describe('Vacuum, then mop', () => {
     await report({ ...vac });
     c.setMode('vac_then_mop');
     await allBack();
-    expect([calls(), mode()]).toEqual([['select.select_option mop_intensity "low"'], 'vac_then_mop']);
+    expect([calls(), mode()]).toEqual([[sequence(1), 'select.select_option mop_intensity "low"'], 'vac_then_mop']);
   });
   test('a robot without it is never asked', async () => {
     c.vacuum_then_mop = false;

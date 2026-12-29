@@ -261,6 +261,8 @@ export class Control implements Memory {
     if (on) localStorage.removeItem(`${this._store}/at-once`);
     else localStorage.setItem(`${this._store}/at-once`, '');
   }
+  /** Only the robot's own command tells "vacuum, then mop" from both at once. */
+  private _sequence = (mode: string) => this._send(this._vacuum('send_command', { command: 'app_set_clean_sequence_type', params: { type: mode === THEN_MOP ? 1 : 0 } }));
 
   private _setStarted(job: Job | null) {
     this.started = job;
@@ -291,9 +293,7 @@ export class Control implements Memory {
       : undefined;
     this._refused = false;
     // Before every start: the robot may forget it after a clean, and the app may have left it on.
-    if (this.vacuum_then_mop) {
-      this._send(this._vacuum('send_command', { command: 'app_set_clean_sequence_type', params: { type: r.mode === THEN_MOP ? 1 : 0 } })).catch(() => { this._refused = true; });
-    }
+    if (this.vacuum_then_mop) this._sequence(r.mode).catch(() => { this._refused = true; });
     this._move('start', () => this.robot().running, call, () => !this._refused);
     this._setStarted({ rooms, passes, at: Date.now() });
   }
@@ -398,14 +398,15 @@ export class Control implements Memory {
     this._send(call, key).then(() => {
       held.back = true;
       if (this.held[key] === held) this._check(key);
-    }, () => {
-      // Nobody knows what the robot has now, so what Home Assistant reads counts again.
-      this._refused = true;
-      Object.keys(this.held).forEach((name) => this._release(name));
-      this._fail('setting');
-    });
+    }, this._settingRefused);
     this._draw();
   }
+  /** Nobody knows what the robot has now, so what Home Assistant reads counts again. */
+  private _settingRefused = () => {
+    this._refused = true;
+    Object.keys(this.held).forEach((name) => this._release(name));
+    this._fail('setting');
+  };
 
   /**
    * The mode comes back with the settings it was left with. Between "vacuum and mop" and "vacuum only" it goes through the
@@ -416,7 +417,11 @@ export class Control implements Memory {
     let now = this.robot().mode;
     if (next === now) return;
     // For Home Assistant both modes with vacuum and mop are the same, and so are their settings.
-    if (this.vacuum_then_mop) this._setThenMop(next !== 'vac_and_mop');
+    if (this.vacuum_then_mop) {
+      this._setThenMop(next !== 'vac_and_mop');
+      // Before the settings: while it's on "vacuum, then mop", the robot turns the water back on.
+      this._sequence(next).catch(this._settingRefused);
+    }
     if (next === THEN_MOP) this.passes = 1;
     [next, now] = [next, now].map((mode) => (mode === THEN_MOP ? 'vac_and_mop' : mode));
     if (next === now) return this._draw();
